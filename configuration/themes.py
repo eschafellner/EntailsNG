@@ -104,6 +104,27 @@ THEME_PRESETS = {
         '--sidebar-nav-active-text': '#ffffff',
         '--sidebar-border': 'rgba(255, 255, 255, 0.1)',
     },
+    # Variante von Quake 99: nur die Akzentfarbe (--signal und abgeleitete Töne) ist #f8ab2d.
+    'HNX': {
+        '--ink': '#E4E4E7',
+        '--muted': '#A1A1AA',
+        '--line': '#3F3F46',
+        '--paper': '#18181B',
+        '--panel': '#27272A',
+        '--navy': '#121215',
+        '--signal': '#f8ab2d',
+        '--signal-deep': '#D98E14',
+        '--signal-soft': 'rgba(248, 171, 45, 0.15)',
+        '--amber': '#CA8A04',
+        '--amber-soft': 'rgba(202, 138, 4, 0.15)',
+        '--sidebar-text': '#E4E4E7',
+        '--sidebar-nav-text': '#A1A1AA',
+        '--sidebar-nav-hover-bg': 'rgba(248, 171, 45, 0.15)',
+        '--sidebar-nav-hover-text': '#ffffff',
+        '--sidebar-nav-active-bg': '#f8ab2d',
+        '--sidebar-nav-active-text': '#121215',
+        '--sidebar-border': 'rgba(255, 255, 255, 0.1)',
+    },
     'ARENA_PRO': {
         '--ink': '#FFFFFF',
         '--muted': '#8892B0',
@@ -310,7 +331,10 @@ SCALE_MAP = {
 }
 
 
-def build_css_variables(theme_preset, ui_scale, primary_color=None, secondary_color=None, background_color=None):
+def build_css_variables(
+    theme_preset, ui_scale, primary_color=None, secondary_color=None, background_color=None,
+    nav_highlight_color=None,
+):
     """
     Berechnet das vollständige Dictionary von CSS-Custom-Properties basierend auf
     Preset, UI-Skalierung und optionalen Farbüberschreibungen.
@@ -352,6 +376,25 @@ def build_css_variables(theme_preset, ui_scale, primary_color=None, secondary_co
 
     navy = base_vars['--navy']
     base_vars['--signal-ink'] = navy if contrast(navy) >= 4.5 else max(('#111827', '#ffffff'), key=contrast)
+
+    if nav_highlight_color:
+        # Aktiver Menüpunkt: Hintergrund liegt auf der Sidebar (--navy), Schrift muss lesbar bleiben.
+        navy_channels = color_channels(navy, paper_channels)
+
+        def nav_luminance(hex_color):
+            channels = color_channels(hex_color, navy_channels)
+            linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+            return sum(c * weight for c, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+        def nav_contrast(hex_color):
+            light, dark = sorted((nav_luminance(nav_highlight_color), nav_luminance(hex_color)), reverse=True)
+            return (light + 0.05) / (dark + 0.05)
+
+        preset_text = base_vars['--sidebar-nav-active-text']
+        base_vars['--sidebar-nav-active-bg'] = nav_highlight_color
+        base_vars['--sidebar-nav-active-text'] = (
+            preset_text if nav_contrast(preset_text) >= 4.5 else max(('#111827', '#ffffff'), key=nav_contrast)
+        )
 
     paper_brightness = sum(c * weight for c, weight in zip(paper_channels, (0.299, 0.587, 0.114)))
     is_dark = paper_brightness < 0.5

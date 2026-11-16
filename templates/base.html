@@ -6,6 +6,7 @@
   <title>{% block title %}{{ site_customization.site_name }}{{ site_customization.brand_accent_text }}{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'css/style.css' %}">
   {% include "includes/theme.html" %}
+  {% include "includes/favicon.html" %}
   {% block extra_head %}{% endblock %}
   <link rel="stylesheet" href="{% static 'css/fonts.css' %}">
 </head>

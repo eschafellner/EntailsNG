@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator
+from django.core.validators import FileExtensionValidator, MaxValueValidator
 from django.db import models
 from django.db.models.functions import Lower
 from django.db.models.signals import post_delete, post_save
@@ -458,6 +458,23 @@ class ContactCategory(models.Model):
         super().save(*args, **kwargs)
 
 
+FAVICON_EXTENSIONS = ['ico', 'png', 'webp', 'gif', 'jpg', 'jpeg']
+FAVICON_MIME_TYPES = {
+    'ico': 'image/x-icon',
+    'png': 'image/png',
+    'webp': 'image/webp',
+    'gif': 'image/gif',
+    'jpg': 'image/jpeg',
+    'jpeg': 'image/jpeg',
+}
+FAVICON_MAX_BYTES = 1024 * 1024
+
+
+def validate_favicon_size(file):
+    if file.size > FAVICON_MAX_BYTES:
+        raise ValidationError('Das Favicon darf höchstens 1 MB groß sein.')
+
+
 class SiteCustomization(models.Model):
     """
     Zentrale Individualisierung und Branding für das System.
@@ -469,6 +486,7 @@ class SiteCustomization(models.Model):
         SLATE_BLUE = 'SLATE_BLUE', 'Slate Blue'
         EMERALD = 'EMERALD', 'Emerald Gaming'
         QUAKE_99 = 'QUAKE_99', 'Quake 99 (Retro LAN)'
+        HNX = 'HNX', 'HnX'
         ARENA_PRO = 'ARENA_PRO', 'Arena Pro (Esports Tactical)'
         CYBERDECK = 'CYBERDECK', 'Cyberdeck (Neon Synthwave)'
         MAINFRAME = 'MAINFRAME', 'Mainframe (Terminal Green)'
@@ -512,6 +530,20 @@ class SiteCustomization(models.Model):
         blank=True,
         verbose_name='Custom Logo-Bild',
         help_text='Optionales Logo-Bild. Wenn leer, wird das Standard-Icon / Text-Logo verwendet.',
+    )
+    favicon = models.ImageField(
+        upload_to='branding/',
+        null=True,
+        blank=True,
+        validators=[
+            FileExtensionValidator(FAVICON_EXTENSIONS),
+            validate_favicon_size,
+        ],
+        verbose_name='Favicon',
+        help_text=(
+            'Symbol für Browser-Tab, Lesezeichen und Startbildschirm. Empfohlen: quadratisches PNG '
+            '(z. B. 512×512 px) oder .ico, höchstens 1 MB. Wenn leer, zeigt der Browser kein eigenes Symbol.'
+        ),
     )
 
     # Theme & Farben
@@ -559,6 +591,16 @@ class SiteCustomization(models.Model):
         verbose_name='Benutzerdefinierte Hintergrundfarbe (--paper)',
         help_text='Hex-Code (z. B. #fffaf2). Überschreibt die Hintergrundfarbe.',
     )
+    nav_highlight_color = models.CharField(
+        max_length=20,
+        blank=True,
+        validators=[validate_hex_color],
+        verbose_name='Benutzerdefinierte Menü-Hervorhebung (--sidebar-nav-active-bg)',
+        help_text=(
+            'Hex-Code (z. B. #f8ab2d). Hintergrundfarbe des aktiven Menüpunkts in der Navigation. '
+            'Die Schriftfarbe wird automatisch lesbar gewählt.'
+        ),
+    )
 
     # Rechtliches (Legal)
     impressum_content = models.TextField(
@@ -592,6 +634,8 @@ class SiteCustomization(models.Model):
             validate_hex_color(self.secondary_color)
         if self.background_color:
             validate_hex_color(self.background_color)
+        if self.nav_highlight_color:
+            validate_hex_color(self.nav_highlight_color)
         if self.impressum_content:
             self.impressum_content = sanitize_html(self.impressum_content)
         if self.datenschutz_content:
@@ -624,6 +668,14 @@ class SiteCustomization(models.Model):
             300,
         )
 
+    @property
+    def favicon_mime_type(self):
+        """MIME-Typ des Favicons für das type-Attribut im <link>-Tag (leer, wenn unbekannt)."""
+        if not self.favicon:
+            return ''
+        extension = self.favicon.name.rsplit('.', 1)[-1].lower()
+        return FAVICON_MIME_TYPES.get(extension, '')
+
     def get_css_variables(self):
         """Liefert ein Dictionary mit CSS-Variablen basierend auf Preset, Farben & UI-Skalierung."""
         return build_css_variables(
@@ -632,6 +684,7 @@ class SiteCustomization(models.Model):
             primary_color=self.primary_color,
             secondary_color=self.secondary_color,
             background_color=self.background_color,
+            nav_highlight_color=self.nav_highlight_color,
         )
 
 
