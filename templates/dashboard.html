@@ -106,61 +106,6 @@
       </p>
       {% endif %}
 
-      {% if is_user_registered and registration and registration.payment_status == 'PAID' %}
-      <!-- FULLSCREEN MODAL / POPUP FÜR QR CODE AM EINLASS -->
-      <div id="qr-modal" class="qr-modal" style="display: none; position: fixed; inset: 0; z-index: 99999; background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(4px); justify-content: center; padding: 20px;">
-        
-        <!-- Modal Box -->
-        <div class="qr-modal-box" style="background: #ffffff; color: #111827; padding: 32px; border-radius: 20px; max-width: 360px; width: 100%; text-align: center; position: relative; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);">
-          
-          <!-- Schließen X Button -->
-          <button type="button" onclick="closeQrModal()" style="position: absolute; top: 16px; right: 16px; background: #f3f4f6; border: none; width: 32px; height: 32px; border-radius: 50%; font-size: 16px; cursor: pointer; color: #4b5563; display: flex; align-items: center; justify-content: center; line-height: 1;">
-            ✕
-          </button>
-
-          <p class="eyebrow" style="margin: 0 0 4px 0; color: #0284c7; font-weight: bold; font-size: 11px; font-family: 'JetBrains Mono', monospace;">
-            {% t "dash_qr_modal_eyebrow" %}
-          </p>
-          <h3 style="margin: 0 0 20px 0; font-family: 'Barlow Condensed', sans-serif; font-size: 24px; color: #111827;">
-            {{ upcoming_event.title }}
-          </h3>
-
-          <!-- Großer QR-Code (240x240px für schnelle Lesbarkeit) -->
-          <div style="background: #ffffff; padding: 12px; border-radius: 12px; border: 2px solid #f3f4f6; display: inline-block;">
-            <img src="{% url 'registration_checkin_qr' registration.id %}" alt="Check-In QR" style="display: block; width: 220px; height: 220px; margin: 0 auto;">
-          </div>
-
-          <div style="margin-top: 14px; background: #f3f4f6; padding: 8px 12px; border-radius: 8px; border: 1px solid #e5e7eb;">
-            <span style="font-size: 10px; font-family: 'JetBrains Mono', monospace; color: #6b7280; text-transform: uppercase; display: block;">{% t "dash_ticket_code_label" "Ticket-Code (Für manuelle Eingabe)" %}</span>
-            <strong style="font-size: 16px; font-family: 'JetBrains Mono', monospace; color: #111827; letter-spacing: 2px;">{{ registration.short_code }}</strong>
-          </div>
-
-          {% if guest_photo %}
-          <img src="{% url 'guest_photo' request.user.pk %}?v={{ guest_photo.captured_at|date:'U' }}" alt="{% t 'guest_photo_alt' username=request.user.username %}" width="96" height="96" style="display: block; width: 96px; height: 96px; object-fit: cover; border-radius: 50%; border: 2px solid #e5e7eb; margin: 14px auto 0;">
-          {% endif %}
-          <span style="font-size: 11px; font-family: 'JetBrains Mono', monospace; color: #374151; font-weight: bold; display: block; margin-top: 12px;">
-            {% t "dash_guest_label" %}: {{ request.user.username }}
-          </span>
-
-          {% if general_config.checkin_qr_sponsor_enabled and active_sponsor %}
-          <!-- SPONSOR (bewusst nicht verlinkt: ein Antippen am Einlass darf den QR-Code nicht verdrängen) -->
-          <div class="qr-modal-sponsor">
-            <span class="qr-modal-sponsor-label">{% t "dash_qr_sponsor_label" "Präsentiert von" %}</span>
-            {% if active_sponsor.logo_typ == 'banner' %}
-              <img src="{{ active_sponsor.bild.url }}" alt="{{ active_sponsor.name }}" class="qr-modal-sponsor-banner">
-            {% else %}
-              <div class="qr-modal-sponsor-logo-row">
-                <img src="{{ active_sponsor.bild.url }}" alt="" class="qr-modal-sponsor-logo">
-                <strong class="qr-modal-sponsor-name">{{ active_sponsor.name }}</strong>
-              </div>
-            {% endif %}
-          </div>
-          {% endif %}
-        </div>
-
-      </div>
-      {% endif %}
-
     </div>
 
     <!-- RECHTER BEREICH: Countdown / Status Anzeige -->
@@ -194,6 +139,66 @@
 
   </div>
 </div>
+
+{% comment %}
+  Das QR-Fenster steht bewusst AUSSERHALB der Ticket-Karte: Ein transform/filter an einem
+  Vorfahren (z. B. .ticket-expired oder eigenes CSS) würde position: fixed sonst auf die Karte
+  begrenzen und den QR-Code abschneiden. dashboard.js hängt es zusätzlich an <body>.
+{% endcomment %}
+{% if is_user_registered and registration and registration.payment_status == 'PAID' %}
+<!-- FULLSCREEN MODAL / POPUP FÜR QR CODE AM EINLASS -->
+<div id="qr-modal" class="qr-modal" style="display: none; position: fixed; inset: 0; z-index: 99999; background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(4px); justify-content: center; padding: 20px;">
+  
+  <!-- Modal Box -->
+  <div class="qr-modal-box" style="background: #ffffff; color: #111827; padding: 32px; border-radius: 20px; max-width: 360px; width: 100%; text-align: center; position: relative; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);">
+    
+    <!-- Schließen X Button -->
+    <button type="button" onclick="closeQrModal()" style="position: absolute; top: 16px; right: 16px; background: #f3f4f6; border: none; width: 32px; height: 32px; border-radius: 50%; font-size: 16px; cursor: pointer; color: #4b5563; display: flex; align-items: center; justify-content: center; line-height: 1;">
+      ✕
+    </button>
+
+    <p class="eyebrow" style="margin: 0 0 4px 0; color: #0284c7; font-weight: bold; font-size: 11px; font-family: 'JetBrains Mono', monospace;">
+      {% t "dash_qr_modal_eyebrow" %}
+    </p>
+    <h3 style="margin: 0 0 20px 0; font-family: 'Barlow Condensed', sans-serif; font-size: 24px; color: #111827;">
+      {{ upcoming_event.title }}
+    </h3>
+
+    <!-- Großer QR-Code (240x240px für schnelle Lesbarkeit) -->
+    <div style="background: #ffffff; padding: 12px; border-radius: 12px; border: 2px solid #f3f4f6; display: inline-block;">
+      <img src="{% url 'registration_checkin_qr' registration.id %}" alt="Check-In QR" style="display: block; width: 220px; height: 220px; margin: 0 auto;">
+    </div>
+
+    <div style="margin-top: 14px; background: #f3f4f6; padding: 8px 12px; border-radius: 8px; border: 1px solid #e5e7eb;">
+      <span style="font-size: 10px; font-family: 'JetBrains Mono', monospace; color: #6b7280; text-transform: uppercase; display: block;">{% t "dash_ticket_code_label" "Ticket-Code (Für manuelle Eingabe)" %}</span>
+      <strong style="font-size: 16px; font-family: 'JetBrains Mono', monospace; color: #111827; letter-spacing: 2px;">{{ registration.short_code }}</strong>
+    </div>
+
+    {% if guest_photo %}
+    <img src="{% url 'guest_photo' request.user.pk %}?v={{ guest_photo.captured_at|date:'U' }}" alt="{% t 'guest_photo_alt' username=request.user.username %}" width="96" height="96" style="display: block; width: 96px; height: 96px; object-fit: cover; border-radius: 50%; border: 2px solid #e5e7eb; margin: 14px auto 0;">
+    {% endif %}
+    <span style="font-size: 11px; font-family: 'JetBrains Mono', monospace; color: #374151; font-weight: bold; display: block; margin-top: 12px;">
+      {% t "dash_guest_label" %}: {{ request.user.username }}
+    </span>
+
+    {% if general_config.checkin_qr_sponsor_enabled and active_sponsor %}
+    <!-- SPONSOR (bewusst nicht verlinkt: ein Antippen am Einlass darf den QR-Code nicht verdrängen) -->
+    <div class="qr-modal-sponsor">
+      <span class="qr-modal-sponsor-label">{% t "dash_qr_sponsor_label" "Präsentiert von" %}</span>
+      {% if active_sponsor.logo_typ == 'banner' %}
+        <img src="{{ active_sponsor.bild.url }}" alt="{{ active_sponsor.name }}" class="qr-modal-sponsor-banner">
+      {% else %}
+        <div class="qr-modal-sponsor-logo-row">
+          <img src="{{ active_sponsor.bild.url }}" alt="" class="qr-modal-sponsor-logo">
+          <strong class="qr-modal-sponsor-name">{{ active_sponsor.name }}</strong>
+        </div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+
+</div>
+{% endif %}
 {% endif %}
 
 <div style="display: flex; flex-direction: column; gap: 24px;">

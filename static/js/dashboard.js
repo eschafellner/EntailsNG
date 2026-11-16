@@ -3,27 +3,41 @@
  * Kapselt Countdown-Timer, QR-Code-Modal und dynamische Saalplan-Mini-Map.
  */
 
+/**
+ * Vollbild-Fenster immer direkt unter <body> anzeigen. Hat ein Vorfahre transform, filter,
+ * perspective, contain o. ä., bezieht sich position: fixed sonst nur auf diesen Vorfahren
+ * (z. B. die Ticket-Karte) und das Fenster wird abgeschnitten.
+ */
+function showFullscreenModal(id) {
+  const modal = document.getElementById(id);
+  if (!modal) return;
+  if (modal.parentElement !== document.body) document.body.appendChild(modal);
+  modal.style.display = 'flex';
+}
+window.showFullscreenModal = showFullscreenModal;
+
+function hideModal(id) {
+  const modal = document.getElementById(id);
+  if (modal) modal.style.display = 'none';
+}
+
 function openQrModal() {
-  const modal = document.getElementById('qr-modal');
-  if (modal) modal.style.display = 'flex';
+  showFullscreenModal('qr-modal');
 }
 window.openQrModal = openQrModal;
 
 function closeQrModal() {
-  const modal = document.getElementById('qr-modal');
-  if (modal) modal.style.display = 'none';
+  hideModal('qr-modal');
 }
 window.closeQrModal = closeQrModal;
 
 function openPaymentQrModal() {
-  const modal = document.getElementById('payment-qr-modal');
-  if (modal) modal.style.display = 'flex';
+  showFullscreenModal('payment-qr-modal');
 }
 window.openPaymentQrModal = openPaymentQrModal;
 
 function closePaymentQrModal() {
-  const modal = document.getElementById('payment-qr-modal');
-  if (modal) modal.style.display = 'none';
+  hideModal('payment-qr-modal');
 }
 window.closePaymentQrModal = closePaymentQrModal;
 

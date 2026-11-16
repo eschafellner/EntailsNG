@@ -1,4 +1,5 @@
 import re
+from html.parser import HTMLParser
 from datetime import timedelta
 from io import BytesIO
 
@@ -62,7 +63,7 @@ class CheckinQrSponsorTests(TestCase):
 
     def qr_modal(self):
         html = self.client.get(reverse('dashboard')).content.decode()
-        match = re.search(r'<div id="qr-modal".*?<!-- RECHTER BEREICH', html, re.S)
+        match = re.search(r'<div id="qr-modal".*?DYNAMISCHE 4-STUFEN STATUSBAR', html, re.S)
         self.assertIsNotNone(match, 'Check-in-QR-Fenster fehlt im Dashboard')
         return match.group(0)
 
@@ -115,3 +116,56 @@ class CheckinQrSponsorTests(TestCase):
             modal.index(reverse('registration_checkin_qr', args=[self.registration.pk])),
             modal.index('qr-modal-sponsor'),
         )
+
+
+class _AncestorClassCollector(HTMLParser):
+    """Merkt sich die CSS-Klassen aller Vorfahren eines Elements mit der gesuchten id."""
+
+    VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'}
+
+    def __init__(self, target_id):
+        super().__init__()
+        self.target_id = target_id
+        self.stack = []
+        self.ancestors = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if attrs.get('id') == self.target_id and self.ancestors is None:
+            self.ancestors = [(t, classes) for t, classes in self.stack]
+        if tag not in self.VOID:
+            self.stack.append((tag, set((attrs.get('class') or '').split())))
+
+    def handle_endtag(self, tag):
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index][0] == tag:
+                del self.stack[index:]
+                break
+
+
+class CheckinQrModalPlacementTests(TestCase):
+    """Regression: Das QR-Fenster darf nicht in der Ticket-Karte stecken, sonst wird es abgeschnitten."""
+
+    setUpTestData = classmethod(CheckinQrSponsorTests.setUpTestData.__func__)
+    setUp = CheckinQrSponsorTests.setUp
+
+    def assert_modal_outside_ticket(self):
+        response = self.client.get(reverse('dashboard'))
+        self.assertContains(response, 'id="qr-modal"')
+        self.assertNotContains(response, '{#')
+        collector = _AncestorClassCollector('qr-modal')
+        collector.feed(response.content.decode())
+        self.assertIsNotNone(collector.ancestors)
+        classes = set().union(*(c for _, c in collector.ancestors))
+        for forbidden in ('onboarding-ticket', 'card', 'ticket-grid', 'ticket-main-section', 'ticket-side-section'):
+            self.assertNotIn(forbidden, classes, f'#qr-modal liegt innerhalb von .{forbidden}')
+
+    def test_qr_modal_is_not_nested_in_ticket_card(self):
+        self.assert_modal_outside_ticket()
+
+    def test_qr_modal_is_not_nested_in_ticket_card_when_event_expired(self):
+        Event.objects.filter(pk=self.event.pk).update(
+            start_date=timezone.now() - timedelta(days=3), end_date=timezone.now() - timedelta(days=1),
+        )
+        cache.clear()
+        self.assert_modal_outside_ticket()
