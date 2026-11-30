@@ -20,7 +20,7 @@ from configuration.cache import invalidate_event_capacity_cache
 from configuration.translations import get_translation
 from emails.services import queue_system_email
 from events.models import Event
-from .models import ClanSeatAllocation, ClanSeatHold, SeatingCell, SeatingPlan
+from .models import ClanSeatAllocation, ClanSeatHold, ClanSeatRestriction, SeatingCell, SeatingPlan
 from .clan_texts import TEXTS
 from .clan_payment_texts import TEXTS as PAYMENT_TEXTS
 
@@ -107,6 +107,35 @@ def claim_hold(cell):
         )
 
 
+def record_clan_dissolution(clan, extra_user_ids=()):
+    """Merkt sich vor dem Löschen eines Clans, wer Vormerkungen bzw. eine Orga-Sperre hatte.
+
+    Die Einträge überdauern die Neugründung eines Clans (Security-Audit 2026-11, Fund 11).
+    extra_user_ids: z. B. das gerade ausgetretene letzte Mitglied.
+    """
+    allocations = list(ClanSeatAllocation.objects.filter(clan_id=clan.pk).values_list('event_id', 'created_by_id'))
+    blocked = clan.seat_limit_override == 0
+    if not allocations and not blocked:
+        return
+    users = set(ClanMembership.objects.filter(
+        clan_id=clan.pk, role=ClanMembership.Role.ADMIN, status=ClanMembership.Status.ACCEPTED,
+    ).values_list('user_id', flat=True)) | set(extra_user_ids)
+    users |= {creator for _, creator in allocations if creator}
+    entries = [(event_id, ClanSeatRestriction.Reason.DISSOLVED) for event_id, _ in allocations]
+    if blocked:
+        entries.append((None, ClanSeatRestriction.Reason.QUOTA_BLOCKED))
+    for user_id in users:
+        for event_id, reason in entries:
+            ClanSeatRestriction.objects.get_or_create(
+                user_id=user_id, event_id=event_id, reason=reason, defaults={'clan_name': clan.name[:32]})
+
+
+def restricted_for_new_allocation(actor, clan, event):
+    """Neue Vormerkung verweigern, wenn der Admin dafür schon einen anderen Clan genutzt hat."""
+    return (ClanSeatAllocation.objects.filter(event=event, created_by=actor).exclude(clan=clan).exists()
+            or ClanSeatRestriction.objects.filter(user=actor).filter(Q(event=event) | Q(event__isnull=True)).exists())
+
+
 def release_holds(qs):
     """Detach protection; preserve the consumed quota of previously claimed seats."""
     qs = qs.filter(Q(payment__isnull=True) | Q(payment__status='CANCELLED') |
@@ -187,6 +216,8 @@ def update_selection(clan_id, actor_id, event_id, cell_ids, *, expected_revision
     if allocation is None and not cell_ids:
         return selection_status(clan, event)
     if allocation is None:
+        if restricted_for_new_allocation(actor, clan, event):
+            raise ClanSeatError('clan_seat_restricted')
         deadline = (now + timedelta(days=config.days) if config.duration == config.Duration.DAYS
                     else config.deadline if config.duration == config.Duration.FIXED else event.end_date)
         if deadline is None or deadline <= now:

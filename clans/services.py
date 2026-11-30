@@ -135,6 +135,9 @@ def leave_clan(clan_id, actor_id):
         was_admin = membership.role == ClanMembership.Role.ADMIN
         membership.delete()
         if not clan.memberships.filter(status=ClanMembership.Status.ACCEPTED).exists():
+            # Auflösen setzt weder Kontingent noch Frist zurück (Security-Audit 2026-11, Fund 11).
+            from seating.clan_services import record_clan_dissolution
+            record_clan_dissolution(clan, extra_user_ids=[actor_id])
             clan.delete()
             return True, None
         successor = None

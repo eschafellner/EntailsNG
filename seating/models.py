@@ -527,3 +527,34 @@ class ClanSeatHold(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['cell'], condition=models.Q(protection_active=True), name='unique_protected_clan_seat')]
+
+
+class ClanSeatRestriction(models.Model):
+    """Überdauert die Auflösung eines Clans (Security-Audit 2026-11, Fund 11).
+
+    Wer einen Clan mit Vormerkung oder Orga-Sperre auflöst, erhält durch eine Neugründung
+    weder ein frisches Kontingent noch eine neue Frist. event=None gilt für alle Events
+    (aufgelöste Orga-Sperre). Die Orga hebt eine Einschränkung durch Löschen auf.
+    """
+
+    class Reason(models.TextChoices):
+        DISSOLVED = 'DISSOLVED', 'Clan mit Vormerkung aufgelöst'
+        QUOTA_BLOCKED = 'BLOCKED', 'Clan mit Orga-Sperre (Kontingent 0) aufgelöst'
+
+    user = models.ForeignKey('users.User', on_delete=models.CASCADE, related_name='clan_seat_restrictions',
+                             verbose_name='Benutzer')
+    event = models.ForeignKey('events.Event', null=True, blank=True, on_delete=models.CASCADE, related_name='+',
+                              verbose_name='Veranstaltung', help_text='Leer: gilt für alle Veranstaltungen.')
+    reason = models.CharField(max_length=10, choices=Reason.choices, verbose_name='Grund')
+    clan_name = models.CharField(max_length=32, verbose_name='Aufgelöster Clan')
+    created_at = models.DateTimeField(default=timezone.now, verbose_name='Erfasst am')
+
+    class Meta:
+        verbose_name = 'Clan-Vormerksperre'
+        verbose_name_plural = 'Clan-Vormerksperren'
+        ordering = ['-created_at']
+        constraints = [models.UniqueConstraint(fields=['user', 'event', 'reason'], nulls_distinct=False,
+                                               name='unique_clan_seat_restriction')]
+
+    def __str__(self):
+        return f'{self.user} · {self.get_reason_display()} ({self.clan_name})'

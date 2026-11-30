@@ -3,7 +3,7 @@ from django.contrib import admin
 from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
-from .models import SeatingPlan, SeatingCell
+from .models import ClanSeatRestriction, SeatingPlan, SeatingCell
 from . import clan_payment_admin  # noqa: F401 – Register the immutable payment administration.
 
 
@@ -261,3 +261,18 @@ class SeatingCellAdmin(admin.ModelAdmin):
         'text_label',
         'registration__user__username',
     )
+
+
+@admin.register(ClanSeatRestriction)
+class ClanSeatRestrictionAdmin(admin.ModelAdmin):
+    """Die Orga hebt eine Vormerksperre durch Löschen des Eintrags auf."""
+    list_display = ('user', 'event', 'reason', 'clan_name', 'created_at')
+    list_filter = ('reason', 'event')
+    search_fields = ('user__username', 'clan_name')
+    raw_id_fields = ('user', 'event')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
