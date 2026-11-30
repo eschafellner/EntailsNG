@@ -243,6 +243,7 @@ def request_activation_code_view(request):
 
 
 @login_required
+@sensitive_post_parameters('current_password', 'old_password', 'new_password1', 'new_password2')
 def profile_view(request, deletion_form=None):
     user = request.user
     registrations = (
@@ -331,6 +332,8 @@ def profile_view(request, deletion_form=None):
             )
 
             if status == 'success':
+                # session_version wurde erhöht: andere Sitzungen enden, diese bleibt bestehen.
+                update_session_auth_hash(request, user)
                 messages.success(
                     request,
                     get_translation(

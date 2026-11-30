@@ -191,6 +191,13 @@ class UserProfileForm(forms.ModelForm):
 
     first_name = real_name_field()
     last_name = real_name_field()
+    # Nur für eine Änderung der E-Mail-Adresse nötig (Security-Audit 2026-11, Fund 3).
+    current_password = forms.CharField(
+        label="Aktuelles Passwort",
+        required=False,
+        strip=False,
+        widget=forms.PasswordInput(attrs={"class": "form-control", "autocomplete": "current-password"}),
+    )
 
     class Meta:
         model = User
@@ -252,6 +259,28 @@ class UserProfileForm(forms.ModelForm):
     def clean_birthday(self):
         birthday = self.cleaned_data.get('birthday')
         return validate_birthday_date(birthday)
+
+    def clean(self):
+        cleaned = super().clean()
+        email = cleaned.get('email')
+        if not (email and self.original_email and email != self.original_email.lower()):
+            return cleaned
+        # Eine kurz übernommene Sitzung darf die Adresse (und damit den Passwort-Reset)
+        # nicht ohne das Passwort umleiten. Fehlversuche zählen wie beim Login.
+        from configuration.translations import get_translation
+        password = cleaned.get('current_password') or ''
+        user = self.instance
+        if user.is_locked():
+            self.add_error('current_password', get_translation(
+                'profile_email_change_locked',
+                'Zu viele Passwortfehlversuche. Bitte versuche es nach Ablauf der Kontosperre erneut.'))
+        elif not password or not user.check_password(password):
+            if password:
+                user.register_failed_login()
+            self.add_error('current_password', get_translation(
+                'profile_email_change_password_required',
+                'Bitte gib zur Änderung der E-Mail-Adresse dein aktuelles Passwort korrekt ein.'))
+        return cleaned
 
     def save(self, commit=True):
         user = super().save(commit=False)

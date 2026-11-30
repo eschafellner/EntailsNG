@@ -277,3 +277,33 @@ DEFAULT_EMAIL_TEMPLATES.update({
         'placeholder_info': _REGISTRATION_PLACEHOLDERS,
     },
 })
+
+# Hinweise an die bisherige Adresse bei einer E-Mail-Änderung (Security-Audit 2026-11, Fund 3).
+DEFAULT_EMAIL_TEMPLATES.update({
+    'email_change_requested_notice': {
+        'name': 'Hinweis: E-Mail-Änderung angefordert (an bisherige Adresse)',
+        'subject': 'Änderung deiner E-Mail-Adresse angefordert',
+        'content': '''<p>Hallo <strong>{full_name}</strong>,</p>
+<p>für dein Konto <strong>{username}</strong> wurde gerade eine Änderung der E-Mail-Adresse auf <strong>{new_email}</strong> angefordert.</p>
+<p>Warst du das nicht? Dann ändere bitte sofort dein Passwort und wende dich an das Orga-Team. Solange der Bestätigungscode an die neue Adresse nicht eingegeben wurde, bleibt diese Adresse hinterlegt.</p>
+<p>Viele Grüße,<br>Dein EntailsNG Team</p>''',
+        'is_active': True,
+        'placeholder_info': '''Verfügbare Platzhalter für diese Vorlage:
+- {username}: Benutzername
+- {full_name}: Vor- und Nachname (oder Benutzername)
+- {new_email}: angeforderte neue E-Mail-Adresse''',
+    },
+    'email_change_completed_notice': {
+        'name': 'Hinweis: E-Mail-Adresse geändert (an bisherige Adresse)',
+        'subject': 'Deine E-Mail-Adresse wurde geändert',
+        'content': '''<p>Hallo <strong>{full_name}</strong>,</p>
+<p>die E-Mail-Adresse deines Kontos <strong>{username}</strong> wurde auf <strong>{new_email}</strong> geändert. An diese Adresse gehen ab jetzt alle Nachrichten, auch Links zum Zurücksetzen des Passworts.</p>
+<p>Warst du das nicht? Dann wende dich bitte umgehend an das Orga-Team.</p>
+<p>Viele Grüße,<br>Dein EntailsNG Team</p>''',
+        'is_active': True,
+        'placeholder_info': '''Verfügbare Platzhalter für diese Vorlage:
+- {username}: Benutzername
+- {full_name}: Vor- und Nachname (oder Benutzername)
+- {new_email}: neue E-Mail-Adresse''',
+    },
+})

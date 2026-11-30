@@ -489,8 +489,12 @@ class EmailVerificationCode(models.Model):
                     # Neue E-Mail auf User übertragen und Code verbrauchen
                     locked_user.email = code_obj.new_email
                     locked_user.save(update_fields=['email'])
-                    User.objects.filter(pk=user.pk).update(email_verified=True)
+                    # Andere Sitzungen enden; die bestätigende Sitzung erneuert die View.
+                    # save() schützt session_version, daher per update().
+                    User.objects.filter(pk=user.pk).update(
+                        email_verified=True, session_version=models.F('session_version') + 1)
                     user.email = locked_user.email
+                    user.session_version = User.objects.values_list('session_version', flat=True).get(pk=user.pk)
                 else:
                     # Benutzer aktivieren und Code verbrauchen
                     locked_user.is_active = True

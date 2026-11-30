@@ -84,9 +84,10 @@ class UserService:
         return code_obj
 
     @staticmethod
-    def request_email_change(user, new_email):
+    def request_email_change(user, new_email, notify_current=True):
         """Startet eine E-Mail-Änderung für das Profil.
         Prüft Eindeutigkeit, erzeugt Bestätigungscode und queued E-Mail an die neue Adresse.
+        Die bisherige Adresse erhält einen Hinweis (nicht bei erneut angefordertem Code).
         """
         normalized_new_email = new_email.strip().lower()
         if User.objects.filter(email__iexact=normalized_new_email).exclude(pk=user.pk).exists():
@@ -104,6 +105,11 @@ class UserService:
                 'new_email': normalized_new_email,
             }
             _dispatch_email('email_change_verification', normalized_new_email, context_data, user.pk)
+            if notify_current and user.email:
+                _dispatch_email('email_change_requested_notice', user.email, {
+                    'username': user.username, 'full_name': context_data['full_name'],
+                    'new_email': normalized_new_email,
+                }, user.pk)
 
         return code_obj, 'success'
 
@@ -144,7 +150,7 @@ class UserService:
             return None, 'no_pending_change'
 
         target_email = pending['new_email']
-        return UserService.request_email_change(user, target_email)
+        return UserService.request_email_change(user, target_email, notify_current=False)
 
     @staticmethod
     def cancel_email_change(user):
@@ -155,12 +161,25 @@ class UserService:
 
     @staticmethod
     def confirm_email_change(user, code_input):
-        """Bestätigt den E-Mail-Änderungscode und übernimmt die neue Adresse atomar."""
-        return EmailVerificationCode.verify_and_consume(
+        """Bestätigt den E-Mail-Änderungscode und übernimmt die neue Adresse atomar.
+
+        Bei Erfolg erhält die bisherige Adresse einen Hinweis; verify_and_consume erhöht
+        session_version, damit andere Sitzungen enden. Die aufrufende View erhält die
+        eigene Sitzung mit update_session_auth_hash.
+        """
+        old_email = User.objects.values_list('email', flat=True).get(pk=user.pk)
+        result = EmailVerificationCode.verify_and_consume(
             user=user,
             code_input=code_input,
             is_email_change=True,
         )
+        if result[0] == 'success' and old_email and old_email.lower() != user.email.lower():
+            _dispatch_email('email_change_completed_notice', old_email, {
+                'username': user.username,
+                'full_name': user.get_full_name() or user.username,
+                'new_email': user.email,
+            }, user.pk)
+        return result
 
     @staticmethod
     def _user_teams(user):
