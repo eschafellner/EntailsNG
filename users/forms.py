@@ -148,9 +148,18 @@ class CustomUserCreationForm(UserCreationForm):
                 return
         super().full_clean()
 
+    def _get_validation_exclusions(self):
+        # clean_email prüft die Eindeutigkeit selbst (ohne Groß-/Kleinschreibung, verwaiste
+        # Altkonten ausgenommen); register_user löscht diese unter Sperre, die DB-Constraint sichert ab.
+        exclude = super()._get_validation_exclusions()
+        exclude.add('email')
+        return exclude
+
     def clean_email(self):
+        from .services import stale_unverified_users
         email = self.cleaned_data.get('email', '').strip().lower()
-        if User.objects.filter(email__iexact=email).exists():
+        # Nie bestätigte Altkonten blockieren die Adresse nicht dauerhaft (Security-Audit 2026-11, Fund 6).
+        if User.objects.filter(email__iexact=email).exclude(pk__in=stale_unverified_users().values('pk')).exists():
             raise forms.ValidationError(
                 "Diese E-Mail-Adresse wird bereits von einem anderen Konto verwendet."
             )

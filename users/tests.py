@@ -30,6 +30,7 @@ class UserModelTests(TestCase):
 class RegistrationViewTests(TestCase):
 
     def setUp(self):
+        cache.clear()  # IP-Limit der Registrierung zwischen Tests zurücksetzen
         self.email_settings = GeneralEmailSettings.load()
         self.email_settings.transport_mode = GeneralEmailSettings.TransportMode.ENV
         self.email_settings.sender_email = 'noreply@example.com'
@@ -81,6 +82,7 @@ class RegistrationViewTests(TestCase):
 class DoubleOptInTests(TestCase):
 
     def setUp(self):
+        cache.clear()  # IP-Limit der Registrierung zwischen Tests zurücksetzen
         self.email_settings = GeneralEmailSettings.load()
         self.email_settings.transport_mode = GeneralEmailSettings.TransportMode.ENV
         self.email_settings.sender_email = 'noreply@example.com'

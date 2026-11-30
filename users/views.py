@@ -63,6 +63,13 @@ def register_view(request):
         )
 
     if request.method == "POST":
+        # Vor Formularprüfung, Passwort-Hashing und Mailversand (Security-Audit 2026-11, Fund 7).
+        if not reserve_rate_limit(f"rate_limit_register_{get_client_ip(request)}", limit=5, timeout=600):
+            form = CustomUserCreationForm()
+            messages.error(request, get_translation(
+                'msg_register_rate_limited',
+                'Zu viele Registrierungen von deiner IP-Adresse. Bitte warte einige Minuten.'))
+            return render(request, "auth/register.html", {"form": form}, status=429)
         form = CustomUserCreationForm(request.POST)
         if form.is_valid():
             try:

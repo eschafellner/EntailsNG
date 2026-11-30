@@ -669,6 +669,7 @@ DEFAULT_TEXTS = {
     'profile_current_password_label': 'Aktuelles Passwort:',
     'profile_email_change_password_label': 'Aktuelles Passwort (nur bei Änderung der E-Mail-Adresse):',
     'profile_email_change_password_required': 'Bitte gib zur Änderung der E-Mail-Adresse dein aktuelles Passwort korrekt ein.',
+    'msg_register_rate_limited': 'Zu viele Registrierungen von deiner IP-Adresse. Bitte warte einige Minuten.',
     'profile_email_change_locked': 'Zu viele Passwortfehlversuche. Bitte versuche es nach Ablauf der Kontosperre erneut.',
     'profile_new_password_label': 'Neues Passwort:',
     'profile_new_password_confirm_label': 'Neues Passwort bestätigen:',

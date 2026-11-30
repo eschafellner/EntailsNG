@@ -32,8 +32,43 @@ def _dispatch_email(template_key, recipient_email, context_data, user_id=None):
         dispatch()
 
 
+# Unbestätigte Registrierungen blockieren ihre Adresse nur so lange (Security-Audit 2026-11, Fund 6).
+STALE_UNVERIFIED_HOURS = 24
+
+
+def stale_unverified_users(now=None):
+    """Nie bestätigte, nie angemeldete Gastkonten ohne fachliche Spuren, älter als 24 Stunden.
+
+    Solche Konten können von Dritten mit fremder Adresse angelegt worden sein. Sie gelten
+    weder bei der Registrierung als belegt, noch bleiben sie dauerhaft erhalten.
+    """
+    cutoff = (now or timezone.now()) - timedelta(hours=STALE_UNVERIFIED_HOURS)
+    return User.objects.filter(
+        is_active=False, email_verified=False, last_login__isnull=True, is_banned=False,
+        deleted_at__isnull=True, is_staff=False, is_superuser=False, role=User.Roles.USER,
+        date_joined__lt=cutoff, orga_bans__isnull=True, registrations__isnull=True,
+        clan_memberships__isnull=True, tournament_memberships__isnull=True,
+    )
+
+
 class UserService:
     """Zentraler Service für Account-Lifecycle, Verifizierung und Sicherheitsaktionen."""
+
+    @staticmethod
+    def purge_stale_unverified(dry_run=False):
+        """Löscht verwaiste unbestätigte Registrierungen; gibt die Anzahl zurück."""
+        ids = list(stale_unverified_users().values_list('pk', flat=True))
+        if dry_run or not ids:
+            return len(ids)
+        deleted = 0
+        for pk in ids:
+            with transaction.atomic():
+                # Unter Zeilensperre erneut prüfen: Das Konto könnte gerade bestätigt werden.
+                user = User.objects.select_for_update(no_key=True).filter(pk=pk).first()
+                if user and stale_unverified_users().filter(pk=pk).exists():
+                    user.delete()
+                    deleted += 1
+        return deleted
 
     @staticmethod
     def register_user(user_creation_form):
@@ -45,6 +80,9 @@ class UserService:
             from .moderation import lock_email, assert_registration_allowed
             lock_email(user.email)
             assert_registration_allowed(user.email)
+            # Ein nie bestätigtes Altkonto mit derselben Adresse gibt sie frei (Fund 6).
+            for stale in stale_unverified_users().filter(email__iexact=user.email).select_for_update(of=('self',)):
+                stale.delete()
             user.is_active = False
             user.email_verified = False
             user.save()
