@@ -40,10 +40,8 @@ server {
         add_header Cache-Control "public, no-transform";
     }
 
-    # Backups are streamed to disk; larger uploads are permitted only on admin backup routes.
+    # Port 80 leitet ohnehin auf HTTPS um; große Uploads gibt es hier nicht.
     location ^~ /admin/backups/ {
-        client_max_body_size 1024M;
-        client_body_timeout 300s;
         if ($scheme = http) {
             return 301 https://$host$request_uri;
         }
@@ -105,11 +103,41 @@ server {
         add_header Cache-Control "public, no-transform";
     }
 
-    # Backups are streamed to disk; larger uploads are permitted only on admin backup routes.
-    location ^~ /admin/backups/ {
+    # Nur die Upload-Route selbst darf große Bodies annehmen. auth_request prüft vor dem Lesen
+    # des Bodys, dass eine aktive Superuser-Sitzung besteht; anonyme Uploads verwirft nginx
+    # ungelesen (Security-Audit 2026-11). Übrige Backup-Routen gelten mit dem Standardlimit.
+    location = /admin/backups/ {
+        auth_request /_backup_upload_auth;
         client_max_body_size 1024M;
         client_body_timeout 300s;
+        proxy_pass http://django;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $tunnel_client_ip;
+        proxy_set_header CF-Connecting-IP "";
+        proxy_set_header X-Forwarded-For $tunnel_client_ip;
+        proxy_set_header X-Forwarded-Proto $tunnel_proto;
+        proxy_redirect off;
+        proxy_read_timeout 300s;
+    }
 
+    location = /_backup_upload_auth {
+        internal;
+        # Prüft die Content-Length der Hauptanfrage mit; der Body selbst wird hier nicht gelesen.
+        client_max_body_size 1024M;
+        proxy_pass http://django/admin/backups/upload-auth/;
+        proxy_method GET;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Original-Method $request_method;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $tunnel_client_ip;
+        proxy_set_header CF-Connecting-IP "";
+        proxy_set_header X-Forwarded-For $tunnel_client_ip;
+        proxy_set_header X-Forwarded-Proto $tunnel_proto;
+        proxy_redirect off;
+    }
+
+    location ^~ /admin/backups/ {
         proxy_pass http://django;
         proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $tunnel_client_ip;
@@ -177,9 +205,41 @@ server {
     }
 
     # Reverse Proxy zu Gunicorn
-    location ^~ /admin/backups/ {
+    # Nur die Upload-Route selbst darf große Bodies annehmen. auth_request prüft vor dem Lesen
+    # des Bodys, dass eine aktive Superuser-Sitzung besteht; anonyme Uploads verwirft nginx
+    # ungelesen (Security-Audit 2026-11). Übrige Backup-Routen gelten mit dem Standardlimit.
+    location = /admin/backups/ {
+        auth_request /_backup_upload_auth;
         client_max_body_size 1024M;
         client_body_timeout 300s;
+        proxy_pass http://django;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header CF-Connecting-IP "";
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_redirect off;
+        proxy_read_timeout 300s;
+    }
+
+    location = /_backup_upload_auth {
+        internal;
+        # Prüft die Content-Length der Hauptanfrage mit; der Body selbst wird hier nicht gelesen.
+        client_max_body_size 1024M;
+        proxy_pass http://django/admin/backups/upload-auth/;
+        proxy_method GET;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Original-Method $request_method;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header CF-Connecting-IP "";
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_redirect off;
+    }
+
+    location ^~ /admin/backups/ {
         proxy_pass http://django;
         proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;

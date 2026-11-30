@@ -21,6 +21,19 @@ def authorize(request):
         raise PermissionDenied
 
 
+def upload_auth(request):
+    """nginx auth_request vor dem Lesen großer Bodies auf /admin/backups/.
+
+    Lesende Aufrufe beantwortet bereits BackupMaintenanceMiddleware; schreibende nur für
+    aktive Superuser, sonst verwirft nginx den Upload ungelesen (Security-Audit 2026-11).
+    """
+    from django.http import HttpResponse
+    from .upload_limits import is_backup_superuser
+    if request.headers.get('X-Original-Method', '').upper() in ('GET', 'HEAD', 'OPTIONS'):
+        return HttpResponse(status=204)
+    return HttpResponse(status=204 if is_backup_superuser(request.user) else 403)
+
+
 def context(request, **values):
     authorize(request)
     return {**admin.site.each_context(request), 'title': get_translation('backup_title'), **values}

@@ -285,6 +285,20 @@ BACKUP_ROOT = Path(os.environ.get('BACKUP_ROOT', BASE_DIR / 'backups_data'))
 BACKUP_ENCRYPTION_KEY = os.environ.get('BACKUP_ENCRYPTION_KEY', '')
 BACKUP_PG_BIN_DIR = os.environ.get('BACKUP_PG_BIN_DIR', '')
 BACKUP_MAX_UPLOAD_BYTES = int(os.environ.get('BACKUP_MAX_UPLOAD_BYTES', 1024 ** 3))
+
+# Request-Bodies (Security-Audit 2026-11): Multipart-Uploads über REQUEST_BODY_MAX_BYTES lehnt
+# Django ab, bevor es sie zwischenspeichert; nur der Backup-Upload aktiver Superuser darf bis
+# BACKUP_MAX_UPLOAD_BYTES groß sein. Der Standard entspricht client_max_body_size 25M in nginx.
+REQUEST_BODY_MAX_BYTES = int(os.environ.get('REQUEST_BODY_MAX_BYTES', 25 * 1024 ** 2))
+# Bewusst gesetzt (= Django-Standard): Formularfelder ohne Dateien bis 2,5 MiB im Speicher,
+# Dateien ab 2,5 MiB als temporäre Datei.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 2_621_440
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2_621_440
+FILE_UPLOAD_HANDLERS = [
+    'backups.upload_limits.RequestBodyLimitHandler',
+    'django.core.files.uploadhandler.MemoryFileUploadHandler',
+    'django.core.files.uploadhandler.TemporaryFileUploadHandler',
+]
 BACKUP_MAX_UNPACKED_BYTES = int(os.environ.get('BACKUP_MAX_UNPACKED_BYTES', 10 * 1024 ** 3))
 BACKUP_MAX_FILES = int(os.environ.get('BACKUP_MAX_FILES', 50000))
 BACKUP_MAX_MANIFEST_BYTES = 16 * 1024 ** 2

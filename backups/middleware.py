@@ -22,6 +22,10 @@ class BackupMaintenanceMiddleware:
         # Progress contains only a capability-protected job status and never touches the DB.
         if request.path.startswith('/admin/backups/progress/'):
             return self.get_response(request)
+        # nginx-Vorprüfung für lesende Aufrufe: ohne DB, auch während der Wartung.
+        if (request.path == '/admin/backups/upload-auth/'
+                and request.headers.get('X-Original-Method', '').upper() in ('GET', 'HEAD', 'OPTIONS')):
+            return HttpResponse(status=204)
         if maintenance_active():
             if request.path.startswith('/admin/backups/jobs/') and request.method == 'GET':
                 return self.maintenance_job(request)

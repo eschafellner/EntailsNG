@@ -11,4 +11,5 @@ urlpatterns = [
     path('resume-mail/', admin.site.admin_view(views.resume_mail), name='resume_mail'),
     path('jobs/<str:value>/<str:token>/', admin.site.admin_view(views.job), name='job'),
     path('progress/<str:value>/<str:token>/', views.progress, name='progress'),
+    path('upload-auth/', views.upload_auth, name='upload_auth'),
 ]
