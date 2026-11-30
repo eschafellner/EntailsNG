@@ -290,6 +290,14 @@ BACKUP_MAX_UPLOAD_BYTES = int(os.environ.get('BACKUP_MAX_UPLOAD_BYTES', 1024 ** 
 # Django ab, bevor es sie zwischenspeichert; nur der Backup-Upload aktiver Superuser darf bis
 # BACKUP_MAX_UPLOAD_BYTES groß sein. Der Standard entspricht client_max_body_size 25M in nginx.
 REQUEST_BODY_MAX_BYTES = int(os.environ.get('REQUEST_BODY_MAX_BYTES', 25 * 1024 ** 2))
+
+# Registrierungen je Client-IP und Zeitfenster (Security-Audit 2026-11, Fund 7). Bei Vor-Ort-
+# Registrierung hinter einer gemeinsamen NAT-Adresse anheben; 0 schaltet das Limit ab.
+REGISTRATION_RATE_LIMIT_PER_IP = int(os.environ.get('REGISTRATION_RATE_LIMIT_PER_IP', 5))
+REGISTRATION_RATE_LIMIT_WINDOW_SECONDS = int(os.environ.get('REGISTRATION_RATE_LIMIT_WINDOW_SECONDS', 600))
+if REGISTRATION_RATE_LIMIT_PER_IP < 0 or REGISTRATION_RATE_LIMIT_WINDOW_SECONDS < 1:
+    raise ImproperlyConfigured(
+        'REGISTRATION_RATE_LIMIT_PER_IP muss >= 0 und REGISTRATION_RATE_LIMIT_WINDOW_SECONDS >= 1 sein.')
 # Bewusst gesetzt (= Django-Standard): Formularfelder ohne Dateien bis 2,5 MiB im Speicher,
 # Dateien ab 2,5 MiB als temporäre Datei.
 DATA_UPLOAD_MAX_MEMORY_SIZE = 2_621_440

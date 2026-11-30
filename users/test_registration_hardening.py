@@ -4,7 +4,7 @@ from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -81,3 +81,17 @@ class RegistrationHardeningTests(TestCase):
         # Eine andere IP ist nicht betroffen.
         response = self.client.post(reverse('register'), form_data('anders', 'anders@example.com'), REMOTE_ADDR='203.0.113.9')
         self.assertRedirects(response, reverse('verify_email'))
+
+    @override_settings(REGISTRATION_RATE_LIMIT_PER_IP=2, REGISTRATION_RATE_LIMIT_WINDOW_SECONDS=60)
+    def test_rate_limit_is_configurable(self):
+        for i in range(2):
+            response = self.client.post(reverse('register'), form_data(f'nat{i}', f'nat{i}@example.com'))
+            self.assertRedirects(response, reverse('verify_email'))
+        response = self.client.post(reverse('register'), form_data('nat2', 'nat2@example.com'))
+        self.assertEqual(response.status_code, 429)
+
+    @override_settings(REGISTRATION_RATE_LIMIT_PER_IP=0)
+    def test_rate_limit_can_be_disabled(self):
+        for i in range(7):
+            response = self.client.post(reverse('register'), form_data(f'frei{i}', f'frei{i}@example.com'))
+            self.assertRedirects(response, reverse('verify_email'))

@@ -1,4 +1,5 @@
 import logging
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
@@ -64,7 +65,9 @@ def register_view(request):
 
     if request.method == "POST":
         # Vor Formularprüfung, Passwort-Hashing und Mailversand (Security-Audit 2026-11, Fund 7).
-        if not reserve_rate_limit(f"rate_limit_register_{get_client_ip(request)}", limit=5, timeout=600):
+        limit = settings.REGISTRATION_RATE_LIMIT_PER_IP
+        if limit and not reserve_rate_limit(f"rate_limit_register_{get_client_ip(request)}", limit=limit,
+                                            timeout=settings.REGISTRATION_RATE_LIMIT_WINDOW_SECONDS):
             form = CustomUserCreationForm()
             messages.error(request, get_translation(
                 'msg_register_rate_limited',
