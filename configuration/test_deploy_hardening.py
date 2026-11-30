@@ -37,15 +37,21 @@ class TrustedProxyHeadersTests(SimpleTestCase):
 
 class InsecureSecretSettingsTests(SimpleTestCase):
     def start(self, **env):
+        # Vollständige Produktionsumgebung ohne lokale .env (load_dotenv wird abgeschaltet),
+        # damit der Test lokal und in der CI gleich läuft.
         base = {'DJANGO_ENV': 'production', 'DEBUG': 'False', 'ALLOWED_HOSTS': 'localhost',
-                'SECRET_KEY': 'x' * 50, 'FIELD_ENCRYPTION_KEY': 'y' * 50, 'DB_PASSWORD': 'pw',
+                'SECRET_KEY': 'x' * 50, 'FIELD_ENCRYPTION_KEY': 'y' * 50, 'DB_NAME': 'entails',
+                'DB_USER': 'entails', 'DB_PASSWORD': 'pw', 'DB_HOST': '127.0.0.1', 'DB_PORT': '5432',
                 'REDIS_URL': 'redis://:pw@redis:6379/1', 'PATH': '/usr/bin:/bin'}
         base.update(env)
-        return subprocess.run([sys.executable, '-c', 'import django, os; os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings"); from django.conf import settings; settings.SECRET_KEY'],
-                              cwd=BASE_DIR, env=base, capture_output=True, text=True)
+        code = ('import dotenv, os; dotenv.load_dotenv = lambda *args, **kwargs: False; '
+                'os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings"); '
+                'from django.conf import settings; settings.SECRET_KEY')
+        return subprocess.run([sys.executable, '-c', code], cwd=BASE_DIR, env=base, capture_output=True, text=True)
 
     def test_placeholders_and_short_secret_key_stop_production_start(self):
-        self.assertEqual(self.start().returncode, 0, self.start().stderr[-500:])
+        ok = self.start()
+        self.assertEqual(ok.returncode, 0, ok.stderr[-800:])
         for env in ({'SECRET_KEY': 'hier-einen-langen-zufaelligen-secret-key-eintragen'},
                     {'FIELD_ENCRYPTION_KEY': 'hier-einen-langen-zufaelligen-schluessel-eintragen'},
                     {'REDIS_URL': 'redis://:hier-ein-sicheres-redis-passwort-eintragen@redis:6379/1'},
