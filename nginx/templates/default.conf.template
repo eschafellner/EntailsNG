@@ -14,20 +14,25 @@ map $http_x_forwarded_proto $tunnel_proto {
 
 # Unbekannte Host-Header beantwortet nginx gar nicht (Security-Audit 2026-11, Härtung 2).
 # Weitere zulässige Namen (z. B. die LAN-IP für Vor-Ort-Betrieb) über NGINX_EXTRA_SERVER_NAMES.
+# Der interne Tunnel-Port 8080 ist nicht veröffentlicht und bleibt ohne Default-Server.
 server {
     listen 80 default_server;
     listen [::]:80 default_server;
-    listen 8080 default_server;
-    listen [::]:8080 default_server;
     server_name _;
     return 444;
 }
 
+# Ohne SNI (Zugriff per IP) wählt nginx für den Handshake den Default-Server. Er schließt den
+# Handshake daher mit dem vorhandenen Zertifikat ab; erst der Host-Header entscheidet, ob ein
+# freigegebener Name (DOMAIN_NAME, NGINX_EXTRA_SERVER_NAMES) bedient wird oder 444 folgt.
 server {
     listen 443 ssl default_server;
     listen [::]:443 ssl default_server;
     server_name _;
-    ssl_reject_handshake on;
+    ssl_certificate /etc/letsencrypt/live/${DOMAIN_NAME}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN_NAME}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    return 444;
 }
 
 # Öffentlicher HTTP-Eingang: fremde Proxy-Header werden nicht vertraut.
