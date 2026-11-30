@@ -3,9 +3,10 @@ from contextlib import contextmanager
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.utils import timezone
 
 from configuration.translations import get_translation
-from .models import Clan, ClanMembership
+from .models import Clan, ClanMembership, ClanRemoval
 from .texts import TEXTS
 
 
@@ -77,6 +78,11 @@ def manage_member(clan_id, actor_id, membership_id, action):
             _protect_last_admin(clan, membership)
             username = membership.user.username
             membership.delete()
+            # Ohne Vermerk könnte das Mitglied sofort per Clan-Passwort zurückkehren.
+            ClanRemoval.objects.update_or_create(
+                clan=clan, user_id=membership.user_id,
+                defaults={'removed_by_id': actor_id, 'removed_at': timezone.now()},
+            )
             return username
         role = ClanMembership.Role.ADMIN if action == 'promote' else ClanMembership.Role.MEMBER
         if membership.role == role:
@@ -110,6 +116,8 @@ def manage_request(clan_id, actor_id, membership_id, action):
         membership.role = ClanMembership.Role.MEMBER
         membership.status = ClanMembership.Status.ACCEPTED
         membership.save(update_fields=['role', 'status'])
+        # Ein Admin hat die Rückkehr ausdrücklich angenommen.
+        ClanRemoval.objects.filter(clan=clan, user_id=membership.user_id).delete()
         return username, None
 
 

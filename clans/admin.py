@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.db.models import Count, Q
 from .forms import ClanForm
-from .models import Clan, ClanMembership
+from .models import Clan, ClanMembership, ClanRemoval
 from seating.clan_admin_forms import ClanQuotaForm
 
 
@@ -54,3 +54,19 @@ class ClanMembershipAdmin(admin.ModelAdmin):
     list_filter = ('role', 'status', 'clan')
     search_fields = ('user__username', 'user__first_name', 'user__last_name', 'clan__name')
     raw_id_fields = ('user', 'clan')
+
+
+@admin.register(ClanRemoval)
+class ClanRemovalAdmin(admin.ModelAdmin):
+    """Die Orga kann eine Entfernung aufheben, indem sie den Eintrag löscht."""
+    list_display = ('user', 'clan', 'removed_by', 'removed_at')
+    list_filter = ('clan',)
+    search_fields = ('user__username', 'clan__name')
+    raw_id_fields = ('user', 'clan', 'removed_by')
+    readonly_fields = ('removed_at',)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

@@ -1279,6 +1279,7 @@ DEFAULT_TEXTS = {
     'msg_clan_already_member': 'Du bist bereits Mitglied im Clan "{clan_name}".',
     'msg_clan_joined': 'Du bist dem Clan "{clan_name}" beigetreten!',
     'msg_clan_password_incorrect': 'Das eingegebene Clan-Passwort ist falsch.',
+    'msg_clan_removed_rejoin': 'Du wurdest aus diesem Clan entfernt. Ein direkter Beitritt per Passwort ist nicht möglich; stelle bitte eine Beitrittsanfrage an die Clan-Admins.',
     'msg_clan_no_permission': 'Keine Berechtigung.',
     'msg_clan_request_rejected': 'Beitrittsanfrage von {username} abgelehnt.',
     'msg_clan_member_removed': '{username} wurde aus dem Clan entfernt.',

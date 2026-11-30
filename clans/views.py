@@ -15,7 +15,7 @@ from events.models import Event, EventRegistration
 from seating.services import get_user_seat_map
 from seating.clan_services import clan_seats_enabled, selection_status
 from .forms import ClanForm, ClanJoinPasswordForm
-from .models import Clan, ClanMembership
+from .models import Clan, ClanMembership, ClanRemoval
 from .services import ClanManagementError, leave_clan, locked_management, manage_member, manage_request
 from .texts import TEXTS
 
@@ -288,6 +288,11 @@ def clan_join_password_view(request, slug):
             with locked_management(clan.pk, request.user.pk, require_admin=False) as (locked_clan, _):
                 if ClanMembership.get_user_active_membership(request.user):
                     messages.error(request, get_translation('msg_clan_already_member', 'Du bist bereits Mitglied in einem Clan.'))
+                elif ClanRemoval.objects.filter(clan=locked_clan, user=request.user).exists():
+                    # Entfernte Mitglieder kehren nur über eine angenommene Beitrittsanfrage zurück.
+                    messages.error(request, get_translation('msg_clan_removed_rejoin',
+                        'Du wurdest aus diesem Clan entfernt. Ein direkter Beitritt per Passwort ist nicht möglich; '
+                        'stelle bitte eine Beitrittsanfrage an die Clan-Admins.'))
                 elif locked_clan.check_password(entered_password):
                     ClanMembership.objects.filter(user=request.user, clan=locked_clan).delete()
                     ClanMembership.objects.create(user=request.user, clan=locked_clan,
