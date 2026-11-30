@@ -177,6 +177,17 @@ class Event(models.Model):
 
         return self.status
 
+    # F-025: Teilnahmedaten (Namen, Sitze, Anmelde-/Check-in-Status) sind nur bei
+    # veröffentlichten Events öffentlich; Staff sieht sie immer.
+    PARTICIPATION_PUBLIC_STATUSES = (Status.REGISTRATION_OPEN, Status.RUNNING)
+
+    @property
+    def is_participation_public(self):
+        return self.effective_status in self.PARTICIPATION_PUBLIC_STATUSES
+
+    def participation_visible_to(self, user):
+        return self.is_participation_public or bool(user and user.is_authenticated and user.is_staff)
+
     def get_effective_status_display(self):
         """Liefert den lesbaren Text des berechneten effektiven Status."""
         for choice_val, choice_label in self.Status.choices:

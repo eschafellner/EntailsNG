@@ -218,7 +218,7 @@
                   {% t "team_role_member" "⚔️ Mitglied" %}
                 {% endif %}
               </span>
-              {% if active_event %}
+              {% if show_event_status %}
                 {% if item.is_registered %}
                   <span style="color: var(--ink);">{% t "team_member_event_registered" "✓ Für {event_title} registriert" event_title=active_event.title %}</span>
                 {% else %}

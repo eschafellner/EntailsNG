@@ -26,6 +26,9 @@ def clan_list_view(request):
     Zeigt für jeden Clan die Mitgliederanzahl sowie optional die Anzahl der für das aktive Event angemeldeten Mitglieder.
     """
     active_event = Event.objects.get_active()
+    # F-025: Anmeldezahlen nur für veröffentlichte Events (Staff immer).
+    if active_event and not active_event.participation_visible_to(request.user):
+        active_event = None
     user_membership = (
         ClanMembership.get_user_active_membership(request.user)
         if request.user.is_authenticated
@@ -109,7 +112,8 @@ def clan_detail_view(request, slug):
     # Sitzplätze aller Mitglieder beim aktiven Event via Domain Service abfragen (N+1 Vermeidung)
     active_event = Event.objects.get_active()
     user_seat_map = {}
-    if active_event and accepted_memberships:
+    # F-025: Sitzplätze nur bei veröffentlichten Events (Staff immer); Admin-Steuerung bleibt.
+    if active_event and accepted_memberships and active_event.participation_visible_to(request.user):
         member_user_ids = [m.user_id for m in accepted_memberships]
         user_seat_map = get_user_seat_map(active_event, member_user_ids)
 

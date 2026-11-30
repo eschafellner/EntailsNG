@@ -118,6 +118,9 @@ def get_event_seating_api(request, event_id):
         )
 
     is_authenticated = request.user.is_authenticated
+    # F-025: Namen, Clans und Check-in nur bei veröffentlichten Events (Staff immer);
+    # sonst nur Belegt/Frei. Der eigene Platz bleibt erkennbar.
+    show_names = bool(is_authenticated and plan.event and plan.event.participation_visible_to(request.user))
     user_clan_map = {}
     current_user_clan_name = None
     user_clan_id = None
@@ -158,7 +161,7 @@ def get_event_seating_api(request, event_id):
         if c.reservation_status == SeatingCell.ReservationStatus.BLOCKED:
             computed_status = 'BLOCKED'
         elif c.registration and c.registration.event_id == plan.event_id:
-            if is_authenticated:
+            if show_names or (is_authenticated and c.registration.user_id == request.user.id):
                 user = c.registration.user
                 username = user.username if user else None
                 if user:

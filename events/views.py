@@ -714,15 +714,14 @@ def guest_list_view(request, slug=None):
     Beinhaltet Suchfunktion für Username und Filter für Clans sowie die Anzeige des letzten Kontochecks.
     """
     # F-025: Ohne Staff-Konto nur veröffentlichte Events (keine Entwürfe, beendeten/abgesagten Events).
-    published = (Event.Status.REGISTRATION_OPEN, Event.Status.RUNNING)
     is_staff = request.user.is_authenticated and request.user.is_staff
     if slug:
         event = get_object_or_404(Event, slug=slug)
-        if not is_staff and event.effective_status not in published:
+        if not event.participation_visible_to(request.user):
             raise Http404
     else:
         event = get_active_event()
-        if event and not is_staff and event.effective_status not in published:
+        if event and not event.participation_visible_to(request.user):
             event = None
 
     registrations = []

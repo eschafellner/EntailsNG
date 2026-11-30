@@ -966,11 +966,13 @@ def team_detail(request, slug):
     if request.user.is_authenticated:
         user_membership = team.memberships.filter(user=request.user).select_related('added_by').first()
 
-    # Roster-Status für das aktive Event prüfen
+    # Roster-Status für das aktive Event prüfen; F-025: nur bei veröffentlichten Events (Staff immer).
     roster_with_event_status = []
-    if active_event:
+    show_event_status = bool(active_event and active_event.participation_visible_to(request.user))
+    if show_event_status:
         for m in accepted_members:
-            reg = EventRegistration.objects.filter(user=m.user, event=active_event).first()
+            reg = (EventRegistration.objects.filter(user=m.user, event=active_event, cancelled_at__isnull=True)
+                   .exclude(payment_status=EventRegistration.PaymentStatus.CANCELLED).first())
             roster_with_event_status.append({
                 'membership': m,
                 'user': m.user,
@@ -992,6 +994,7 @@ def team_detail(request, slug):
     context = {
         'team': team,
         'active_event': active_event,
+        'show_event_status': show_event_status,
         'is_team_archived': is_team_archived,
         'is_team_full': is_team_full,
         'accepted_members': accepted_members,
