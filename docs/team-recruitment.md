@@ -31,6 +31,11 @@ Einladung. Direkt aufgenommene Clanmitglieder sehen einen Informationshinweis in
 der Teamübersicht und ihrem Teamprofil; sie müssen nichts bestätigen.
 
 Der freiwillige Beitritt über den vorhandenen Einladungscode bleibt erhalten.
+Entfernt der Kapitän ein Mitglied, erzeugt das System einen neuen Einladungscode;
+der alte Code ist danach ungültig (Security-Audit 2026-11, Fund 9). Verlässt das
+letzte Mitglied ein Team mit Anmeldungen in abgeschlossenen oder abgesagten
+Turnieren, wird das Team archiviert statt gelöscht, damit Ergebnisse und Podium
+erhalten bleiben (Fund 10).
 Er erledigt eine gegebenenfalls offene persönliche Einladung für dieses Team.
 
 ## Regeln und Lebenszyklus

@@ -669,6 +669,17 @@ class Team(models.Model):
             self.is_archived = True
             self.save(update_fields=['is_archived'])
             return
+        # Abgeschlossene Turniere behalten Teilnahme, Matches und Podium (Security-Audit 2026-11,
+        # Fund 10; gleiche Regel wie UserService._leave_teams bei der Kontolöschung).
+        terminal = [Tournament.Status.FINISHED, Tournament.Status.CANCELLED]
+        if self.tournament_registrations.filter(tournament__status__in=terminal).exists():
+            self.is_archived = True
+            self.save(update_fields=['is_archived'])
+            self.memberships.filter(status=TeamMember.Status.PENDING).delete()
+            # Offene Anmeldungen ohne Spielplan entfallen; generierte Turniere hat force bereits abgewickelt.
+            self.tournament_registrations.exclude(tournament__status__in=terminal).filter(
+                tournament__is_generated=False).delete()
+            return
         super().delete(*args, **kwargs)
 
     def leave_team(self, user, force_forfeit=False):
@@ -696,7 +707,8 @@ class Team(models.Model):
         remaining_memberships = self.memberships.filter(status=TeamMember.Status.ACCEPTED).order_by('joined_at')
         if not remaining_memberships.exists():
             self.delete(force=True)
-            return 'deleted'
+            # Teams mit Turnierhistorie werden archiviert statt gelöscht.
+            return 'archived' if type(self).objects.filter(pk=self.pk).exists() else 'deleted'
 
         if self.captain_id == user.id:
             new_captain = remaining_memberships.first()

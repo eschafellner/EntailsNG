@@ -1268,6 +1268,16 @@ def team_leave(request, slug):
             ),
         )
         return redirect('team_detail', slug=slug)
+    elif res == 'archived':
+        messages.info(
+            request,
+            get_translation(
+                'msg_team_leave_archived',
+                'Du hast das Team "{team_name}" verlassen. Da du das letzte Mitglied warst, wurde das Team archiviert; seine Turnierergebnisse bleiben erhalten.',
+                team_name=team.name,
+            ),
+        )
+        return redirect('team_list')
     elif res == 'deleted':
         messages.info(
             request,
@@ -1352,11 +1362,14 @@ def team_kick_member(request, slug, user_id):
     if membership:
         kicked_username = membership.user.username
         membership.delete()
+        # Mit dem alten Code könnte das Mitglied sofort wieder beitreten (Security-Audit 2026-11, Fund 9).
+        team.invite_code = generate_invite_code()
+        team.save(update_fields=['invite_code'])
         messages.success(
             request,
             get_translation(
                 'msg_team_kicked',
-                'Mitglied "{username}" wurde aus dem Team entfernt.',
+                'Mitglied "{username}" wurde aus dem Team entfernt. Der Einladungscode wurde erneuert.',
                 username=kicked_username,
             ),
         )
