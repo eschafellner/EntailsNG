@@ -227,7 +227,8 @@ class Event(models.Model):
 
         Orga-Korrekturen (Admin-Zuweisung/-Freigabe, Sperren) sind davon ausgenommen.
         """
-        return self.effective_status == self.Status.REGISTRATION_OPEN
+        # Nur das aktive Event (Security-Audit 2026-11, Härtung 36).
+        return self.is_active and self.effective_status == self.Status.REGISTRATION_OPEN
 
     @property
     def is_expired(self):

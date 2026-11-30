@@ -1,3 +1,4 @@
+import re
 import threading
 
 from django.db import connections
@@ -12,6 +13,9 @@ from .storage import read_json, root
 from .texts import TEXTS
 
 
+PROGRESS_PATH = re.compile(r'/admin/backups/progress/[^/]+/[^/]+/')
+
+
 class BackupMaintenanceMiddleware:
     """Runs before sessions/authentication; holds readers through response cleanup."""
     def __init__(self, get_response):
@@ -20,7 +24,9 @@ class BackupMaintenanceMiddleware:
 
     def __call__(self, request):
         # Progress contains only a capability-protected job status and never touches the DB.
-        if request.path.startswith('/admin/backups/progress/'):
+        # Nur das exakte Pfadmuster: andere Pfade mit diesem Präfix bleiben unter Wartungssperre
+        # und Zugriffssperre (Security-Audit 2026-11, Härtung 16).
+        if PROGRESS_PATH.fullmatch(request.path):
             return self.get_response(request)
         # nginx-Vorprüfung für lesende Aufrufe: ohne DB, auch während der Wartung.
         if (request.path == '/admin/backups/upload-auth/'

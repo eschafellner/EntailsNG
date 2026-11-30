@@ -671,6 +671,7 @@ DEFAULT_TEXTS = {
     'profile_email_change_password_required': 'Bitte gib zur Änderung der E-Mail-Adresse dein aktuelles Passwort korrekt ein.',
     'msg_team_leave_archived': 'Du hast das Team "{team_name}" verlassen. Da du das letzte Mitglied warst, wurde das Team archiviert; seine Turnierergebnisse bleiben erhalten.',
     'msg_register_rate_limited': 'Zu viele Registrierungen von deiner IP-Adresse. Bitte warte einige Minuten.',
+    'profile_password_change_locked': 'Zu viele Passwortfehlversuche. Bitte versuche es nach Ablauf der Kontosperre erneut.',
     'profile_email_change_locked': 'Zu viele Passwortfehlversuche. Bitte versuche es nach Ablauf der Kontosperre erneut.',
     'profile_new_password_label': 'Neues Passwort:',
     'profile_new_password_confirm_label': 'Neues Passwort bestätigen:',

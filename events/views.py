@@ -295,18 +295,19 @@ def toggle_check_in_api(request):
             status=404,
         )
 
-    feedback_details = scanner_guest_details(registration)
-
+    # Gastdetails erst nach der Event-Prüfung berechnen: Für fremde Events gibt der Scanner
+    # keine Namen, Fotos oder Sitzplätze aus (Security-Audit 2026-11, Härtung 8).
     active_event = get_active_event()
     if not active_event or registration.event_id != active_event.id:
         return JsonResponse(
             {
-                **feedback_details,
                 'status': 'error',
                 'message': 'Check-in abgelehnt: Diese Anmeldung gehört nicht zur aktuellen Veranstaltung.',
             },
             status=400,
         )
+
+    feedback_details = scanner_guest_details(registration)
 
     if registration.is_checked_in:
         registration.check_out()

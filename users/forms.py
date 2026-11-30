@@ -4,7 +4,7 @@ from django import forms
 from django.conf import settings
 from django.urls import reverse
 from django.contrib.auth import get_user_model
-from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, UserCreationForm
 from django.utils import timezone
 from .rate_limits import reserve_rate_limit
 
@@ -312,6 +312,28 @@ class UserProfileForm(forms.ModelForm):
         return user
 
 
+class ThrottledPasswordChangeForm(PasswordChangeForm):
+    """Passwortänderung mit denselben Fehlversuchsregeln wie Login und Kontolöschung.
+
+    Sonst wäre das Formular für jemanden mit kurzzeitigem Sitzungszugriff ein ungebremstes
+    Passwort-Orakel (Security-Audit 2026-11, Härtung 19).
+    """
+
+    def clean_old_password(self):
+        from configuration.translations import get_translation
+        if self.user.is_locked():
+            raise forms.ValidationError(get_translation(
+                'profile_password_change_locked',
+                'Zu viele Passwortfehlversuche. Bitte versuche es nach Ablauf der Kontosperre erneut.'),
+                code='account_locked')
+        try:
+            return super().clean_old_password()
+        except forms.ValidationError:
+            if self.cleaned_data.get('old_password'):
+                self.user.register_failed_login()
+            raise
+
+
 class CustomAuthenticationForm(AuthenticationForm):
     username = forms.CharField(
         label="Benutzername oder E-Mail-Adresse",
@@ -375,12 +397,16 @@ class CustomPasswordResetForm(forms.Form):
         if token_generator is None:
             token_generator = password_reset_token_generator
 
-        active_users = User.objects.filter(email__iexact=email, is_active=True, is_banned=False, deleted_at__isnull=True)
+        # Konten ohne nutzbares Passwort (vom Admin für Passwort-Login deaktiviert) bleiben es auch
+        # nach einem Reset-Versuch, wie bei Djangos PasswordResetForm (Security-Audit 2026-11, Härtung 23).
+        active_users = [user for user in User.objects.filter(
+            email__iexact=email, is_active=True, is_banned=False, deleted_at__isnull=True,
+        ) if user.has_usable_password()]
         # F-016: Das Limit pro Adresse zählt nur, wenn wirklich eine Reset-Mail entsteht, und ist so
         # bemessen, dass fremde Anfragen die Selbsthilfe eines ausgesperrten Gasts nicht schnell
         # erschöpfen (ältere Links bleiben bis PASSWORD_RESET_TIMEOUT gültig). Die Antwort ist für
         # alle Adressen gleich.
-        if active_users.exists():
+        if active_users:
             email_key = f"rate_limit_pwd_reset_email_{email}"
             if not reserve_rate_limit(email_key, limit=5, timeout=3600):
                 logger.warning("Password reset E-Mail-Rate-Limit erreicht")

@@ -1,6 +1,7 @@
 import secrets
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import FileExtensionValidator
 from django.db import models, transaction
 from django.utils.text import slugify
 from django.utils import timezone
@@ -74,6 +75,8 @@ class Game(models.Model):
         upload_to="game_logos/",
         blank=True,
         null=True,
+        # Nur gängige Rasterformate (Security-Audit 2026-11, Härtung 15).
+        validators=[FileExtensionValidator(['jpg', 'jpeg', 'png', 'webp', 'gif'])],
         verbose_name="Spiellogo",
     )
     rules = models.TextField(blank=True, verbose_name="Regeln & Einstellungen")
@@ -106,7 +109,8 @@ class TournamentQuerySet(models.QuerySet):
     def visible_to(self, user):
         if self.model.can_view_drafts(user):
             return self
-        return self.exclude(status=self.model.Status.DRAFT)
+        # Turniere eines Event-Entwurfs sind ebenfalls intern (Security-Audit 2026-11, Härtung 52).
+        return self.exclude(status=self.model.Status.DRAFT).exclude(event__status='DRAFT')
 
 
 class Tournament(models.Model):

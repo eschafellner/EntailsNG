@@ -528,6 +528,8 @@ class SiteCustomization(models.Model):
         upload_to='branding/',
         null=True,
         blank=True,
+        # Nur gängige Rasterformate; Pillow kennt sonst auch EPS/PS/PDF (Security-Audit 2026-11, Härtung 15).
+        validators=[FileExtensionValidator(['jpg', 'jpeg', 'png', 'webp', 'gif'])],
         verbose_name='Custom Logo-Bild',
         help_text='Optionales Logo-Bild. Wenn leer, wird das Standard-Icon / Text-Logo verwendet.',
     )

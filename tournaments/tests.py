@@ -30,7 +30,7 @@ class TournamentUXTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         now = timezone.now()
-        cls.event = Event.objects.create(title='UX LAN', slug='ux-lan', is_active=True,
+        cls.event = Event.objects.create(status=Event.Status.REGISTRATION_OPEN, title='UX LAN', slug='ux-lan', is_active=True,
                                         start_date=now, end_date=now + timedelta(days=2))
         cls.game = Game.objects.create(name='UX Game', team_size=2)
         cls.captain = User.objects.create_user(username='ux-captain')
@@ -1109,7 +1109,7 @@ class DoubleEliminationTests(TestCase):
 
 class TournamentFrontendRegistrationFlowTests(TestCase):
     def setUp(self):
-        self.event = Event.objects.create(
+        self.event = Event.objects.create(status=Event.Status.REGISTRATION_OPEN, 
             title="Frontend Test LAN",
             slug="frontend-test-lan",
             is_active=True,
@@ -1478,7 +1478,7 @@ class FFATournamentTests(TestCase):
 
 class TeamFeedbackAndIntegrityTests(TestCase):
     def setUp(self):
-        self.event = Event.objects.create(
+        self.event = Event.objects.create(status=Event.Status.REGISTRATION_OPEN, 
             title="Integrity LAN",
             slug="integrity-lan",
             is_active=True,
@@ -1945,7 +1945,7 @@ class TeamFeedbackAndIntegrityTests(TestCase):
 
 class TournamentResultReportingAndBracketSeparationTests(TestCase):
     def setUp(self):
-        self.event = Event.objects.create(
+        self.event = Event.objects.create(status=Event.Status.REGISTRATION_OPEN, 
             title="Lanparty Spring 2026",
             slug="lanparty-spring-2026",
             is_active=True,
@@ -2195,7 +2195,7 @@ class TournamentTranslationMaintenanceTests(TestCase):
         from django.core.cache import cache
         cache.clear()
 
-        self.event = Event.objects.create(
+        self.event = Event.objects.create(status=Event.Status.REGISTRATION_OPEN, 
             title="LAN Party 2026",
             slug="lan-party-2026",
             is_active=True,
@@ -2716,7 +2716,7 @@ class TournamentQueryPerformanceTests(TestCase):
     """
 
     def setUp(self):
-        self.event = Event.objects.create(
+        self.event = Event.objects.create(status=Event.Status.REGISTRATION_OPEN, 
             title="LAN Event 2026",
             slug="lan-2026",
             is_active=True,
@@ -2968,7 +2968,7 @@ class TournamentRefactoringIntegrityTests(TestCase):
 
 class FeedbackFeaturesTests(TestCase):
     def setUp(self):
-        self.event = Event.objects.create(
+        self.event = Event.objects.create(status=Event.Status.REGISTRATION_OPEN, 
             title="Summer LAN 2026",
             slug="summer-lan-2026",
             is_active=True,

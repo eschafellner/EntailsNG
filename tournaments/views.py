@@ -635,6 +635,9 @@ def match_update_score(request, match_id):
     Validierung und Berechtigungsprüfung (inkl. Fairplay-Schutz) erfolgen
     vollständig und atomar im Service unter DB-Row-Locks.
     """
+    # Wie die übrigen Turnier-Views nur sichtbare Turniere (Security-Audit 2026-11, Härtung 33).
+    get_object_or_404(TournamentMatch.objects.filter(tournament__in=Tournament.objects.visible_to(request.user)),
+                      id=match_id)
     try:
         score1 = request.POST.get('score_team1', request.POST.get('score1'))
         score2 = request.POST.get('score_team2', request.POST.get('score2'))
@@ -689,7 +692,8 @@ def match_update_ffa_score(request, match_id):
     Erfasst Ränge und Scores für alle Teilnehmer eines FFA-Matches.
     """
     match_obj = get_object_or_404(
-        TournamentMatch.objects.select_related('tournament'),
+        TournamentMatch.objects.select_related('tournament')
+        .filter(tournament__in=Tournament.objects.visible_to(request.user)),
         id=match_id
     )
     tournament = match_obj.tournament

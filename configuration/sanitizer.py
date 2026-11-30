@@ -35,7 +35,9 @@ class SafeHTMLSanitizer(HTMLParser):
         'code', 'pre'
     }
     DROP_CONTENT_TAGS = {'script', 'style', 'noscript', 'iframe', 'object', 'embed', 'template'}
-    ALLOWED_ATTRS = {'href', 'title', 'target', 'rel', 'class', 'id', 'align'}
+    # rel wird nie aus der Eingabe übernommen, target nur als _blank (dann immer mit
+    # rel="noopener noreferrer"); sonst wäre Reverse-Tabnabbing möglich (Audit 2026-11, Härtung 42).
+    ALLOWED_ATTRS = {'href', 'title', 'target', 'class', 'id', 'align'}
     VOID_TAGS = {'br', 'hr'}
     ALLOWED_URL_SCHEMES = {'http', 'https', 'mailto', 'tel'}
 
@@ -87,14 +89,17 @@ class SafeHTMLSanitizer(HTMLParser):
             if name in ('href', 'src'):
                 if not self._is_safe_url(val_str):
                     val_str = '#'
-            if name == 'target' and val_str.lower() == '_blank':
+            if name == 'target':
+                if val_str.strip().lower() != '_blank':
+                    continue
                 has_target_blank = True
+                val_str = '_blank'
 
             val_escaped = html.escape(val_str, quote=True)
             cleaned_attrs.append(f'{name}="{val_escaped}"')
 
         # noopener noreferrer für target="_blank"
-        if has_target_blank and not any('rel=' in a for a in cleaned_attrs):
+        if has_target_blank:
             cleaned_attrs.append('rel="noopener noreferrer"')
 
         attr_str = f" {' '.join(cleaned_attrs)}" if cleaned_attrs else ""

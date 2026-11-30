@@ -16,3 +16,13 @@ data/certbot
 docs
 scripts/tests
 smoke-results
+
+# Lokale Werkzeug- und Zugangsdaten nie ins Image (Security-Audit 2026-11, Härtung 5)
+.agents
+.codex
+.aws
+.claude
+.env.*
+!.env.example
+.ruff_cache
+REPORT.md

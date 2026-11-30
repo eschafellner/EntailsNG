@@ -50,7 +50,7 @@ RUN --mount=type=bind,from=wheels,source=/wheels,target=/wheels \
 COPY . /app/
 
 # Verzeichnisse für Static- und Media-Dateien anlegen und Rechte setzen
-RUN mkdir -p /app/staticfiles /app/media /app/private_media /app/backups_data && \
+RUN mkdir -p /app/staticfiles /app/media /app/private_media /app/backups_data /app/tls_fallback && \
     chown -R appuser:appuser /app && \
     chmod +x /app/entrypoint.sh
 
@@ -62,6 +62,10 @@ EXPOSE 8000
 ENV WEB_CONCURRENCY=3
 
 ENTRYPOINT ["/app/entrypoint.sh"]
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--timeout", "60", "--forwarded-allow-ips=*", "--access-logfile", "-", "--error-logfile", "-"]
+# Proxy-Vertrauen (Security-Audit 2026-11): Gunicorn liest FORWARDED_ALLOW_IPS aus der Umgebung
+# (Standard nur Loopback); SCRIPT_NAME/PATH_INFO nimmt es von keiner Gegenstelle an. Die
+# Django-Middleware configuration.proxy prüft zusätzlich TRUSTED_PROXY_NETWORKS.
+ENV FORWARDED_ALLOW_IPS=127.0.0.1,::1
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--timeout", "60", "--forwarder-headers=", "--access-logfile", "-", "--error-logfile", "-"]
 
 

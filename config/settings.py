@@ -53,6 +53,35 @@ if not FIELD_ENCRYPTION_KEY and not DEBUG and not IS_TESTING:
         RuntimeWarning,
     )
 
+# Platzhalter aus .env.example sind öffentlich bekannt und dürfen im Betrieb nie verwendet werden
+# (Security-Audit 2026-11, Härtung 24). Lokal mit DEBUG=True und in Tests nur eine Warnung.
+PLACEHOLDER_PREFIXES = ('hier-ein', 'dein-')
+
+
+def _insecure_secret_settings():
+    problems = []
+    for name, value in (('SECRET_KEY', SECRET_KEY), ('FIELD_ENCRYPTION_KEY', FIELD_ENCRYPTION_KEY),
+                        ('USER_BAN_HMAC_KEY', USER_BAN_HMAC_KEY), ('DB_PASSWORD', os.environ.get('DB_PASSWORD', '')),
+                        ('REDIS_URL', os.environ.get('REDIS_URL', '')), ('BACKUP_ENCRYPTION_KEY', os.environ.get('BACKUP_ENCRYPTION_KEY', ''))):
+        text = (value or '').lower()
+        # In REDIS_URL steckt der Platzhalter mitten in der URL, sonst am Anfang.
+        if (any(prefix in text for prefix in PLACEHOLDER_PREFIXES) if name == 'REDIS_URL'
+                else text.startswith(PLACEHOLDER_PREFIXES)):
+            problems.append(f'{name} enthält noch den Platzhalter aus .env.example')
+    if len(SECRET_KEY) < 32:
+        problems.append('SECRET_KEY ist kürzer als 32 Zeichen')
+    return problems
+
+
+_SECRET_PROBLEMS = _insecure_secret_settings()
+if _SECRET_PROBLEMS and not DEBUG and not IS_TESTING:
+    raise ImproperlyConfigured(
+        'Unsichere Konfiguration: ' + '; '.join(_SECRET_PROBLEMS)
+        + '. Werte mit python -c "import secrets; print(secrets.token_urlsafe(50))" neu erzeugen.')
+elif _SECRET_PROBLEMS and not IS_TESTING:
+    import warnings
+    warnings.warn('Unsichere Konfiguration (nur mit DEBUG=True geduldet): ' + '; '.join(_SECRET_PROBLEMS), RuntimeWarning)
+
 ALLOWED_HOSTS_ENV = os.environ.get('ALLOWED_HOSTS')
 if ALLOWED_HOSTS_ENV:
     ALLOWED_HOSTS = [h.strip() for h in ALLOWED_HOSTS_ENV.split(',') if h.strip()]
@@ -102,6 +131,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'configuration.proxy.TrustedProxyHeadersMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.middleware.csp.ContentSecurityPolicyMiddleware',
     'backups.middleware.BackupMaintenanceMiddleware',
@@ -289,6 +319,8 @@ BACKUP_MAX_UPLOAD_BYTES = int(os.environ.get('BACKUP_MAX_UPLOAD_BYTES', 1024 ** 
 # Request-Bodies (Security-Audit 2026-11): Multipart-Uploads über REQUEST_BODY_MAX_BYTES lehnt
 # Django ab, bevor es sie zwischenspeichert; nur der Backup-Upload aktiver Superuser darf bis
 # BACKUP_MAX_UPLOAD_BYTES groß sein. Der Standard entspricht client_max_body_size 25M in nginx.
+# Externe Bild-URLs in News-Artikeln (Tracking-Risiko, Security-Audit 2026-11); Standard: nur lokale Bilder.
+NEWS_ALLOW_EXTERNAL_IMAGES = env_bool('NEWS_ALLOW_EXTERNAL_IMAGES', default=False)
 REQUEST_BODY_MAX_BYTES = int(os.environ.get('REQUEST_BODY_MAX_BYTES', 25 * 1024 ** 2))
 
 # Registrierungen je Client-IP und Zeitfenster (Security-Audit 2026-11, Fund 7). Bei Vor-Ort-
@@ -360,6 +392,18 @@ else:
     SECURE_PROXY_SSL_HEADER = None
 
 USE_X_FORWARDED_FOR = env_bool('USE_X_FORWARDED_FOR', default=BEHIND_PROXY)
+# Proxy-Header (X-Forwarded-*, X-Real-IP, CF-Connecting-IP) gelten nur von diesen Netzen
+# (Security-Audit 2026-11, Härtung 1/22). Standard: Loopback und private Netze, also der
+# mitgelieferte nginx im Compose-Netz oder ein lokaler Proxy. Öffentliche Gegenstellen,
+# die Gunicorn direkt erreichen, können Client-IP und HTTPS-Status nicht mehr vortäuschen.
+TRUSTED_PROXY_NETWORKS = [n.strip() for n in os.environ.get(
+    'TRUSTED_PROXY_NETWORKS', '127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7',
+).split(',') if n.strip()]
+try:
+    import ipaddress as _ipaddress
+    TRUSTED_PROXY_NETWORKS = [_ipaddress.ip_network(n, strict=False) for n in TRUSTED_PROXY_NETWORKS]
+except ValueError as exc:
+    raise ImproperlyConfigured(f'TRUSTED_PROXY_NETWORKS enthält einen ungültigen Eintrag: {exc}') from exc
 NUM_PROXIES = int(os.environ.get('NUM_PROXIES', '1'))
 
 if not DEBUG:

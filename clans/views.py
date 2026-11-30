@@ -323,6 +323,14 @@ def clan_request_join_view(request, slug):
         )
         return redirect('clan_detail', slug=clan.slug)
 
+    # Begrenzt Anfrage-Spam an Clan-Admins, auch direkt nach einer Ablehnung
+    # (Security-Audit 2026-11, Härtung 39/62).
+    for key, limit in ((f'clan_request_user_{request.user.pk}', 5), (f'clan_request_ip_{get_client_ip(request)}', 25)):
+        if not reserve_rate_limit(key, limit=limit, timeout=600):
+            messages.error(request, get_translation('msg_clan_join_rate_limit',
+                'Zu viele Beitrittsversuche. Bitte warte 10 Minuten.'))
+            return redirect('clan_detail', slug=clan.slug)
+
     membership, created = ClanMembership.objects.get_or_create(
         user=request.user,
         clan=clan,

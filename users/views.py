@@ -3,9 +3,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.views import PasswordResetConfirmView
-from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import FileResponse, Http404, HttpResponseRedirect
@@ -20,7 +18,8 @@ from configuration.translations import get_translation
 from .auth_backends import get_client_ip
 from .exceptions import AccountDeletionError, RegistrationBlockedError, VerificationCodeCooldownError, VerificationCodeLimitError
 from .rate_limits import reserve_rate_limit
-from .forms import AccountDeletionForm, CustomUserCreationForm, GuestPhotoForm, UserProfileForm
+from .forms import (AccountDeletionForm, CustomUserCreationForm, GuestPhotoForm, ThrottledPasswordChangeForm,
+                    UserProfileForm)
 from .models import GuestPhoto
 from .services import GuestPhotoService, UserService
 from .tokens import password_reset_token_generator
@@ -110,25 +109,10 @@ def verify_email_view(request):
 
     if request.method == "POST":
         # IP-basiertes Rate-Limiting gegen Brute-Force auf Verifizierungscodes
+        # Fail-closed wie die übrigen Limits: Bei Cache-Fehlern keine ungezählten Versuche
+        # (Security-Audit 2026-11, Härtung 58).
         client_ip = get_client_ip(request)
-        rate_key = f"rate_limit_verify_email_{client_ip}"
-        attempts = 1
-        try:
-            if cache.add(rate_key, 1, 60):
-                attempts = 1
-            else:
-                attempts = cache.incr(rate_key)
-        except (ValueError, TypeError):
-            try:
-                cache.set(rate_key, 1, 60)
-            except Exception:
-                pass
-            attempts = 1
-        except Exception as e:
-            logger.warning("E-Mail-Verify Rate-Limiting Cache-Fehler für IP %s: %s. Fail-Open aktiv.", client_ip, e)
-            attempts = 1
-
-        if attempts > 10:
+        if not reserve_rate_limit(f"rate_limit_verify_email_{client_ip}", limit=10, timeout=60):
             messages.error(
                 request,
                 "Zu viele Verifizierungsversuche von deiner IP-Adresse. Bitte warte eine Minute.",
@@ -267,7 +251,7 @@ def profile_view(request, deletion_form=None):
     clan_membership = ClanMembership.get_user_active_membership(user)
 
     profile_form = UserProfileForm(instance=user)
-    password_form = PasswordChangeForm(user=user)
+    password_form = ThrottledPasswordChangeForm(user=user)
 
     pending_email_info = UserService.get_pending_email_change(user)
     pending_email_code = pending_email_info['code_obj'] if pending_email_info else None
@@ -421,7 +405,7 @@ def profile_view(request, deletion_form=None):
             return redirect("profile")
 
         elif "change_password" in request.POST:
-            password_form = PasswordChangeForm(user=user, data=request.POST)
+            password_form = ThrottledPasswordChangeForm(user=user, data=request.POST)
             if password_form.is_valid():
                 user = password_form.save()
                 update_session_auth_hash(request, user)

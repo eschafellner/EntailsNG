@@ -55,12 +55,17 @@ services:
       - DB_PORT=5432
       - REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379/1
       - BEHIND_PROXY=True
-      - FORWARDED_ALLOW_IPS=*
+      - TLS_FALLBACK_DIR=/app/tls_fallback
+      # Port 8000 ist nicht veröffentlicht; nur Container im Compose-Netz erreichen Gunicorn.
+      # Gunicorn 23 kennt keine Netze, daher "*" hier und die Netzprüfung in Django
+      # (TRUSTED_PROXY_NETWORKS). Mit fester nginx-IP enger setzen.
+      - FORWARDED_ALLOW_IPS=${GUNICORN_FORWARDED_ALLOW_IPS:-*}
     volumes:
       - static_data:/app/staticfiles
       - media_data:/app/media
       - private_media_data:/app/private_media
       - backup_data:/app/backups_data
+      - tls_fallback:/app/tls_fallback
     depends_on:
       db:
         condition: service_healthy
@@ -186,9 +191,12 @@ services:
       - "${HTTPS_PORT:-443}:443"
     environment:
       - DOMAIN_NAME=${DOMAIN_NAME}
+      # Zusätzliche Hostnamen/IPs, die nginx bedient (z. B. LAN-IP); andere erhalten keine Antwort.
+      - NGINX_EXTRA_SERVER_NAMES=${NGINX_EXTRA_SERVER_NAMES:-}
     volumes:
       - ./nginx/templates:/etc/nginx/templates:ro
-      - ./nginx/certs/dummy:/etc/nginx/dummy-certs:ro
+      # Pro Installation erzeugtes Fallback-Zertifikat (statt eines mitgelieferten Schlüssels).
+      - tls_fallback:/etc/nginx/fallback-certs:ro
       - ./nginx/init-certs.sh:/docker-entrypoint.d/10-init-certs.sh:ro
       - ./nginx/watch-certificates.sh:/docker-entrypoint.d/20-watch-certificates.sh:ro
       - static_data:/app/staticfiles:ro
@@ -230,6 +238,7 @@ volumes:
   media_data:
   private_media_data:
   backup_data:
+  tls_fallback:
 
 
 

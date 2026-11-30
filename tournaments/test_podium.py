@@ -19,7 +19,7 @@ class TournamentPodiumServiceTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         now = timezone.now()
-        cls.event = Event.objects.create(
+        cls.event = Event.objects.create(status=Event.Status.REGISTRATION_OPEN, 
             title='Podium LAN', slug='podium-lan',
             start_date=now, end_date=now + timedelta(days=2),
         )

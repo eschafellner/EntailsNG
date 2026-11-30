@@ -6,17 +6,26 @@ from .models import EventInfo
 from .embedding import https_origin
 
 
+def own_https_origins(request):
+    from django.conf import settings
+    origins = set()
+    for url in (f'https://{request.get_host()}', settings.PUBLIC_BASE_URL.replace('http://', 'https://', 1)):
+        try:
+            origins.add(https_origin(url))
+        except (ValidationError, ValueError):
+            pass
+    return origins
+
+
 def _render_page(request, current_page, pages_qs):
     embed_origin = None
     if current_page and current_page.is_embed:
         try:
             current_page.validate_embedding()
             candidate = https_origin(current_page.embed_url)
-            # Scripts plus allow-same-origin must never be served on our own origin.
-            own_origin = f'{request.scheme}://{request.get_host()}'
-            if request.scheme == 'https':
-                own_origin = https_origin(own_origin)
-            if candidate != own_origin:
+            # Scripts plus allow-same-origin must never be served on our own origin. Unabhängig vom
+            # gemeldeten Schema gegen die eigene HTTPS-Origin prüfen (Security-Audit 2026-11, Härtung 46).
+            if candidate not in own_https_origins(request):
                 embed_origin = candidate
         except (ValidationError, ValueError):
             pass

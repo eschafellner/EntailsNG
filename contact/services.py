@@ -125,7 +125,8 @@ def submit_contact(request, *, email, category_id, message, submission_token):
             'submitted_at': timezone.localtime(now).strftime('%d.%m.%Y %H:%M %Z'),
         }
         _, subject, _, _ = render_system_email(TEMPLATE_KEY, recipients[0], context)
-        if not subject or len(subject) > 255 or '\r' in subject or '\n' in subject:
+        # splitlines() erkennt auch U+2028, U+0085 usw., die SMTP-Header ebenfalls brechen (Audit 2026-11, Härtung 27).
+        if not subject or len(subject) > 255 or len(subject.splitlines()) != 1:
             raise ValidationError(tr('contact_unavailable'))
         outgoing_emails = []
         for recipient in recipients:

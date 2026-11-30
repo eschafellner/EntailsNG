@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -e
 
+# Pro Installation ein eigenes selbstsigniertes Fallback-Zertifikat für nginx erzeugen
+# (nur einmal, ohne Datenbank; Security-Audit 2026-11, Härtung 3/25).
+if [ -n "${TLS_FALLBACK_DIR:-}" ]; then
+    python manage.py generate_tls_fallback --dir "$TLS_FALLBACK_DIR"
+fi
+
 # Do not migrate/seed a database while an interrupted restore still needs recovery.
 if [ "${SKIP_ENTRYPOINT_INIT:-0}" != "1" ] && [ -f "${BACKUP_ROOT:-/app/backups_data}/maintenance.json" ]; then
     echo "Backup-Wartungsmodus aktiv: Initialisierung bleibt bis zur Rücksetzung pausiert."

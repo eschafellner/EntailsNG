@@ -1,5 +1,6 @@
 import json
 import logging
+import urllib.parse
 import urllib.request
 
 logger = logging.getLogger(__name__)
@@ -10,7 +11,8 @@ def query_dns_json(domain, record_type='TXT'):
     Fragt DNS-Records über die Google DNS REST API ab (zuverlässig & ohne externe Pip-Pakete).
     Gibt die Liste der Datensätze zurück, oder None bei Netzwerk-/Verbindungsfehlern.
     """
-    url = f"https://dns.google/resolve?name={domain}&type={record_type}"
+    # Kodiert statt eingesetzt: Ein Domainwert kann sonst weitere Parameter anhängen (Audit 2026-11, Härtung 28).
+    url = "https://dns.google/resolve?" + urllib.parse.urlencode({'name': domain, 'type': record_type})
     req = urllib.request.Request(
         url,
         headers={'Accept': 'application/json', 'User-Agent': 'EntailsNG-DNS-Checker/1.0'},
