@@ -11,7 +11,7 @@ from django.db import connection, models, transaction
 from django.utils import timezone
 from django.utils.html import escape, strip_tags
 
-from .models import EmailTemplate, OutgoingEmail
+from .models import SUBJECT_FORBIDDEN_PLACEHOLDERS, EmailTemplate, OutgoingEmail
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +66,9 @@ def render_system_email(template_key, recipient_email, context_data):
         )
         return None, None, None, None
 
-    subject = safe_format(template.subject, context_data, escape_html=False)
+    # Zugangslinks nie in den Betreff einsetzen, auch wenn eine Altvorlage den Platzhalter enthält.
+    subject_context = {k: v for k, v in context_data.items() if k not in SUBJECT_FORBIDDEN_PLACEHOLDERS}
+    subject = safe_format(template.subject, subject_context, escape_html=False)
     html_content = safe_format(template.content, context_data, escape_html=True)
     text_content = strip_tags(html_content)
 

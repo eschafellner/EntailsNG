@@ -1,4 +1,5 @@
 from datetime import timedelta
+from html.parser import HTMLParser
 import logging
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -255,6 +256,84 @@ class GeneralEmailSettings(models.Model):
         return obj
 
 
+# Platzhalter, die ein Zugangsgeheimnis tragen, je Vorlage. Diese Vorlagen dürfen nur
+# Superuser bearbeiten; die Geheimnisse dürfen nur als Linkziel oder Text erscheinen.
+SECRET_PLACEHOLDERS = {
+    'password_reset': frozenset({'reset_link'}),
+    'email_verification': frozenset({'code'}),
+    'email_change_verification': frozenset({'code'}),
+}
+# Platzhalter, die nie im Betreff erscheinen dürfen. Der Betreff ist in Listen, Suchen und
+# Benachrichtigungen sichtbar; ein Reset-Link gehört dort nicht hin.
+SUBJECT_FORBIDDEN_PLACEHOLDERS = frozenset({'reset_link'})
+
+# Elemente, deren Inhalt kein sichtbarer Text ist (Skripte, Stile, Formularwerte ...).
+# Formularelemente zählen dazu, weil ihr Inhalt an fremde Adressen übermittelt werden kann.
+_RAW_TEXT_TAGS = frozenset({
+    'script', 'style', 'title', 'textarea', 'noscript', 'template', 'xmp',
+    'iframe', 'noembed', 'noframes', 'object', 'svg', 'math',
+    'form', 'select', 'option', 'datalist', 'button',
+})
+# Attribute, die ein Link mit Geheimnis-Platzhalter haben darf (z. B. kein ping).
+_SECRET_LINK_ATTRS = frozenset({'href', 'style', 'class', 'id', 'title', 'target', 'rel'})
+
+
+class _SecretPlaceholderAudit(HTMLParser):
+    """Zählt Geheimnis-Platzhalter an erlaubten Stellen: als <a href="{x}"> oder als Text."""
+
+    def __init__(self, tokens):
+        # Ohne convert_charrefs bleibt ein kodiertes &lt; vom echten, ungeparsten '<' unterscheidbar.
+        super().__init__(convert_charrefs=False)
+        self.tokens = tokens
+        self.allowed = dict.fromkeys(tokens, 0)
+        self.raw_stack = []
+        self.broken = False
+
+    def _start(self, tag, attrs, push):
+        plain_link = tag == 'a' and all(name in _SECRET_LINK_ATTRS for name, _ in attrs)
+        for name, value in attrs:
+            for token in self.tokens:
+                if plain_link and name == 'href' and (value or '').strip() == token:
+                    self.allowed[token] += 1
+        if push and tag in _RAW_TEXT_TAGS:
+            self.raw_stack.append(tag)
+
+    def handle_starttag(self, tag, attrs):
+        self._start(tag, attrs, push=True)
+
+    def handle_startendtag(self, tag, attrs):
+        self._start(tag, attrs, push=False)
+
+    def handle_endtag(self, tag):
+        if tag in self.raw_stack:
+            while self.raw_stack and self.raw_stack.pop() != tag:
+                pass
+
+    def handle_data(self, data):
+        # Ein '<' im Text bedeutet unvollständiges Markup, das Mailprogramme anders lesen können.
+        # Danach wird nichts mehr als sicherer Text gezählt.
+        self.broken = self.broken or '<' in data
+        if self.raw_stack or self.broken:
+            return
+        for token in self.tokens:
+            self.allowed[token] += data.count(token)
+
+
+def unsafe_secret_placeholders(html, placeholders):
+    """Liefert die Platzhalter, die im HTML außerhalb von <a href="{x}"> oder sichtbarem Text stehen.
+
+    Alles, was der Parser nicht eindeutig als erlaubte Stelle erkennt (Attribute wie src/style,
+    Links mit Zusatztext, Kommentare, unvollständiges Markup), gilt als unsicher.
+    """
+    tokens = {'{%s}' % name for name in placeholders}
+    if not html or not tokens:
+        return []
+    audit = _SecretPlaceholderAudit(tokens)
+    audit.feed(html)
+    audit.close()
+    return sorted(token for token in tokens if html.count(token) > audit.allowed[token])
+
+
 class EmailTemplate(models.Model):
     """Modell für einzelne E-Mail Templates (Zahlungsbestätigung etc.)"""
 
@@ -302,11 +381,34 @@ class EmailTemplate(models.Model):
         status = "Aktiv" if self.is_active else "Inaktiv"
         return f"{self.name} ({self.key}) - {status}"
 
+    @property
+    def is_sensitive(self):
+        return self.key in SENSITIVE_TEMPLATE_KEYS
+
+    def clean(self):
+        super().clean()
+        errors = {}
+        in_subject = sorted('{%s}' % name for name in SUBJECT_FORBIDDEN_PLACEHOLDERS
+                            if '{%s}' % name in (self.subject or ''))
+        if in_subject:
+            errors['subject'] = (
+                f"Der Betreff darf {', '.join(in_subject)} nicht enthalten. "
+                "Zugangslinks gehören nur in den Inhalt der E-Mail."
+            )
+        unsafe = unsafe_secret_placeholders(self.content, SECRET_PLACEHOLDERS.get(self.key, ()))
+        if unsafe:
+            errors['content'] = (
+                f"{', '.join(unsafe)} darf nur als Linkziel (<a href=\"{unsafe[0]}\">) oder als sichtbarer Text "
+                "stehen, nicht in Bildquellen, Stilangaben, fremden Links oder Kommentaren."
+            )
+        if errors:
+            raise ValidationError(errors)
+
 
 # Vorlagen, deren Inhalt ein Zugangsgeheimnis enthält (z. B. Passwort-Reset-Link).
-# Der Inhalt wird im Admin nicht angezeigt und nach Versand, Ablauf oder endgültigem
-# Fehlschlag geleert.
-SENSITIVE_TEMPLATE_KEYS = frozenset({'password_reset'})
+# Betreff und Inhalt werden im Admin nicht angezeigt und nach Versand, Ablauf oder endgültigem
+# Fehlschlag geleert. Nur Superuser dürfen diese Vorlagen ändern.
+SENSITIVE_TEMPLATE_KEYS = frozenset(SECRET_PLACEHOLDERS)
 
 
 class OutgoingEmail(models.Model):
@@ -457,7 +559,7 @@ class OutgoingEmail(models.Model):
         return self.template_key in SENSITIVE_TEMPLATE_KEYS
 
     def _cleared_content(self):
-        return {'body_text': '', 'body_html': ''} if self.has_sensitive_content else {}
+        return {'subject': '', 'body_text': '', 'body_html': ''} if self.has_sensitive_content else {}
 
     def _worker_update(self, values, worker_id=None):
         rows = self._owned_queryset(worker_id).update(**values)

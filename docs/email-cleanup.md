@@ -59,14 +59,38 @@ alle vier Einträge im Aktionsmenü, Start ohne Zeilenauswahl, Vorschau, Abbrech
 und bestätigte Löschung. Von zwölf Testnachrichten wurden neun passende gelöscht;
 die zwei jüngeren und die gerade versendete Nachricht blieben erhalten.
 
-## Inhalte von Passwort-Reset-Mails
+## Inhalte von Passwort-Reset- und Bestätigungsmails
 
-Für die Vorlage `password_reset` zeigt die Detailansicht nur den Betreff, nicht
-den Text- oder HTML-Inhalt, da dieser einen gültigen Reset-Link enthält. Nach
-Versand, Ablauf oder endgültigem Fehlschlag wird der Inhalt geleert; solche
+Für die Vorlagen `password_reset`, `email_verification` und
+`email_change_verification` zeigt der Postausgang weder Betreff noch Text- oder
+HTML-Inhalt, da sie einen gültigen Reset-Link oder Bestätigungscode enthalten.
+In der Liste steht „(vertraulich)“; die Suche findet diese Einträge nicht über
+den Betreff. Nach Versand, Ablauf oder endgültigem Fehlschlag werden Betreff und
+Inhalt geleert; solche
 Einträge lassen sich nicht erneut einreihen, der Gast fordert stattdessen einen
 neuen Link an. Migration `emails.0010` leert bereits abgeschlossene Einträge
 einmalig. Die Liste sensibler Vorlagen steht in
 `emails.models.SENSITIVE_TEMPLATE_KEYS`. Reset-Links gelten standardmäßig eine
 Stunde (`PASSWORD_RESET_TIMEOUT`); eine bis dahin nicht versendete Reset-Mail
 läuft ab, statt einen ungültigen Link zu verschicken.
+
+### Bearbeiten der geheimnistragenden Vorlagen
+
+Diese drei Vorlagen dürfen nur Superuser ändern, aktivieren, deaktivieren oder
+löschen. Staff mit `emails.change_emailtemplate` sieht sie nur lesend; Sammel-
+aktionen und die Aktiv-Spalte der Liste überspringen sie. Grund: Wer den Inhalt
+der Reset-Vorlage ändern kann, könnte den Link in eine fremde Bildquelle oder
+einen fremden Link einbauen und so jedes Konto übernehmen (Security-Audit
+2026-11, Funde 1 und 2).
+
+Auch für Superuser gilt beim Speichern:
+
+- `{reset_link}` ist in keinem Betreff erlaubt und wird dort auch bei
+  Altvorlagen nicht ersetzt.
+- `{reset_link}` bzw. `{code}` dürfen im Inhalt nur als Linkziel
+  (`<a href="{reset_link}">`, ohne Zusatzattribute wie `ping`) oder als
+  sichtbarer Text stehen, nicht in Bildquellen, Stilangaben, Kommentaren,
+  Formularen oder zusammengesetzten URLs.
+
+Die Platzhalterregeln stehen in `emails.models.SECRET_PLACEHOLDERS` und
+`SUBJECT_FORBIDDEN_PLACEHOLDERS`.
