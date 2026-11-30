@@ -121,11 +121,44 @@ class GeneralConfigurationAdmin(admin.ModelAdmin):
     )
 
 
+    # Zahlungsziel aller Überweisungen und die Debug-Schalter ändern nur Superuser; das allgemeine
+    # Konfigurationsrecht wird z. B. für die Pflege der Kontaktkategorien delegiert (Audit 2026-11).
+    PAYMENT_FIELDS = ('kontoinhaber', 'iban', 'bic')
+    SUPERUSER_ONLY_FIELDS = PAYMENT_FIELDS + ('debug_mode',)
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly = list(super().get_readonly_fields(request, obj))
+        if not request.user.is_superuser:
+            readonly += [field for field in self.SUPERUSER_ONLY_FIELDS if field not in readonly]
+        return readonly
+
+    def save_model(self, request, obj, form, change):
+        changed = [field for field in self.PAYMENT_FIELDS if field in form.changed_data]
+        super().save_model(request, obj, form, change)
+        if changed:
+            notify_payment_details_changed(obj, changed, request.user)
+
     def has_add_permission(self, request):
         return super().has_add_permission(request) and not GeneralConfiguration.objects.exists()
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+def notify_payment_details_changed(config, changed_fields, actor):
+    """Jede Änderung der Bankverbindung geht an alle aktiven Superuser (Audit 2026-11)."""
+    from django.contrib.auth import get_user_model
+    from emails.services import queue_system_email
+    labels = ', '.join(str(config._meta.get_field(field).verbose_name) for field in changed_fields)
+    recipients = get_user_model().objects.filter(
+        is_superuser=True, is_active=True, deleted_at__isnull=True).exclude(email='')
+    for user in recipients:
+        queue_system_email('payment_details_changed_notice', user.email, {
+            'username': user.username, 'actor': actor.get_username(), 'changed_fields': labels,
+            'kontoinhaber': config.kontoinhaber, 'iban': config.iban, 'bic': config.bic,
+            'changed_at': timezone.localtime().strftime('%d.%m.%Y %H:%M'),
+        })
+    logger.warning('Bankverbindung geändert von %s: %s', actor.get_username(), labels)
 
 
 @admin.register(SiteCustomization)

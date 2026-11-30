@@ -11,7 +11,9 @@ Begründung und eine ausdrückliche Bestätigung. Bereits gesperrte Accounts zei
 die aktive Sperre und deren Historie. Die Benutzerliste lässt sich nach
 **Durch Orga gesperrt** filtern.
 
-Erforderlich sind Mitarbeiterstatus, Änderungsrechte für Benutzer und die neue
+Erforderlich sind Mitarbeiterstatus, Änderungsrechte für Benutzer (seit dem
+Security-Audit 2026-11 auch für die Aktionen „E-Mail-Adresse sperren“ und „Sperre
+aufheben“ in der Sperrliste geprüft) und die neue
 Berechtigung **Benutzer global sperren und Sperren aufheben**
 (`users.manage_user_bans`). Superuser haben sie automatisch. Mitarbeiter und
 administrative Accounts können nur von Superusern gesperrt werden. Selbstsperren

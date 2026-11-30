@@ -307,3 +307,26 @@ DEFAULT_EMAIL_TEMPLATES.update({
 - {new_email}: neue E-Mail-Adresse''',
     },
 })
+
+# Hinweis an alle Superuser bei Änderung der Bankverbindung (Security-Audit 2026-11, Härtung 59).
+DEFAULT_EMAIL_TEMPLATES.update({
+    'payment_details_changed_notice': {
+        'name': 'Hinweis: Bankverbindung geändert (an Superuser)',
+        'subject': 'Bankverbindung für Überweisungen wurde geändert',
+        'content': '''<p>Hallo {username},</p>
+<p><strong>{actor}</strong> hat am {changed_at} die Bankverbindung in der allgemeinen Konfiguration geändert ({changed_fields}).</p>
+<div style="background: #f1f5f9; color: #0f172a; padding: 16px; border-radius: 8px; margin: 16px 0;">
+  <p><strong>Kontoinhaber:</strong> {kontoinhaber}</p>
+  <p><strong>IBAN:</strong> {iban}</p>
+  <p><strong>BIC:</strong> {bic}</p>
+</div>
+<p>Diese Daten erscheinen ab sofort in Zahlungs-QR-Codes, auf dem Dashboard und in Bestätigungsmails. War die Änderung nicht abgesprochen, prüfe sie bitte umgehend.</p>''',
+        'is_active': True,
+        'placeholder_info': '''Verfügbare Platzhalter für diese Vorlage:
+- {username}: empfangender Superuser
+- {actor}: Benutzername der ändernden Person
+- {changed_fields}: geänderte Felder
+- {kontoinhaber}, {iban}, {bic}: neue Werte
+- {changed_at}: Zeitpunkt (Europe/Vienna)''',
+    },
+})

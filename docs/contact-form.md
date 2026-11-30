@@ -44,7 +44,10 @@ Versandaufträge behalten ihre ursprünglichen Empfänger, auch bei Wiederholung
 Mitarbeiter benötigen `configuration.change_generalconfiguration` und die
 jeweiligen Berechtigungen zum Anzeigen, Hinzufügen, Ändern bzw. Löschen von
 `configuration.contactcategory`, um die Kategorien auf dieser Seite zu pflegen.
-Superuser haben diese Rechte bereits.
+Superuser haben diese Rechte bereits. Bankverbindung (Kontoinhaber, IBAN, BIC) und
+der Debug-Schalter auf derselben Seite bleiben für Nicht-Superuser schreibgeschützt;
+jede Änderung der Bankverbindung meldet das System per Mail an alle aktiven
+Superuser (Vorlage `payment_details_changed_notice`, Security-Audit 2026-11).
 
 ## Versand und Rückmeldungen
 
