@@ -256,6 +256,17 @@ else:
 # -----------------------------------------------------------------------------
 # Password validation
 # -----------------------------------------------------------------------------
+# Djangos Standardliste plus LanSuite-Altformat (docs/lansuite-import.md). Der erste Eintrag
+# bestimmt neue Hashes; alle anderen werden beim nächsten erfolgreichen Login ersetzt.
+PASSWORD_HASHERS = [
+    'django.contrib.auth.hashers.PBKDF2PasswordHasher',
+    'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher',
+    'django.contrib.auth.hashers.Argon2PasswordHasher',
+    'django.contrib.auth.hashers.BCryptSHA256PasswordHasher',
+    'django.contrib.auth.hashers.ScryptPasswordHasher',
+    'users.hashers.LanSuitePBKDF2SHA1PasswordHasher',
+]
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',

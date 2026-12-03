@@ -207,4 +207,4 @@ docker compose down
 # (oder: podman compose down)
 ```
 
-Entwicklereinstieg: [DEVELOPER_HANDOVER.md](DEVELOPER_HANDOVER.md). Updates und Laufzeitprüfung: [docs/updating.md](docs/updating.md). Demodaten werden ausschließlich über `seed_demo_data` eingerichtet.
+Entwicklereinstieg: [DEVELOPER_HANDOVER.md](DEVELOPER_HANDOVER.md). Updates und Laufzeitprüfung: [docs/updating.md](docs/updating.md). Demodaten werden ausschließlich über `seed_demo_data` eingerichtet. Umzug von LanSuite: [docs/lansuite-import.md](docs/lansuite-import.md).
