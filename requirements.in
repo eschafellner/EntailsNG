@@ -14,3 +14,5 @@ python-dotenv==1.2.4
 cryptography==50.0.1
 qrcode==8.2
 networkx==3.6.1
+# Prüft beim LanSuite-Import übernommene Argon2id-Hashes (docs/lansuite-import.md).
+argon2-cffi==25.1.0
