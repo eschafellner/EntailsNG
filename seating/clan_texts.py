@@ -6,6 +6,7 @@ TEXTS = {
     'clan_seat_event': 'Für diese Veranstaltung sind keine Clan-Vormerkungen möglich.',
     'clan_seat_selection_closed': 'Die Veranstaltung hat begonnen. Clan-Vormerkungen sind nicht mehr möglich, offene Vormerkungen wurden freigegeben.',
     'clan_seat_expired':'Die Vormerkungsfrist deines Clans für diese Veranstaltung ist abgelaufen.',
+    'clan_seat_restricted': 'Du hast für diese Veranstaltung bereits Plätze für einen anderen oder aufgelösten Clan vorgemerkt bzw. eine Sperre der Orga erhalten. Neue Clan-Vormerkungen sind nur nach Freigabe durch die Orga möglich.',
     'clan_seat_conflict': 'Mindestens ein ausgewählter Platz ist inzwischen belegt, gesperrt oder für einen anderen Clan vorgemerkt. Bitte aktualisiere die Auswahl.',
     'clan_seat_limit': 'Die Auswahl überschreitet das verfügbare Clan-Kontingent.',
     'clan_seat_stale': 'Die Clan-Vormerkungen oder Buchungen haben sich inzwischen geändert. Bitte aktualisiere den Sitzplan und prüfe die Auswahl erneut.',

@@ -171,6 +171,14 @@
         </div>
 
         <div class="form-group">
+          <label for="id_current_password">{% t "profile_email_change_password_label" "Aktuelles Passwort (nur bei Änderung der E-Mail-Adresse):" %}</label>
+          <input type="password" name="current_password" id="id_current_password" class="form-control" autocomplete="current-password">
+          {% if profile_form.current_password.errors %}
+            <div style="color: var(--danger); font-size: 12px; margin-top: 4px;">{{ profile_form.current_password.errors.0 }}</div>
+          {% endif %}
+        </div>
+
+        <div class="form-group">
           <label for="id_birthday">{% t "auth_birthday_label" "Geburtsdatum:" %}</label>
           <input type="date" name="birthday" id="id_birthday" class="form-control" value="{{ profile_form.birthday.value|date:'Y-m-d'|default:'' }}" min="1900-01-01">
           {% if profile_form.birthday.errors %}

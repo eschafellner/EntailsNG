@@ -325,6 +325,7 @@ class ClanModuleTests(TestCase):
             title="Active LAN 2026",
             slug="active-lan-2026",
             is_active=True,
+            status=Event.Status.REGISTRATION_OPEN,
             start_date=timezone.now() + timedelta(days=10),
             end_date=timezone.now() + timedelta(days=12),
         )
@@ -388,6 +389,7 @@ class ClanModuleTests(TestCase):
             title="Summer LAN 2026",
             slug="summer-lan-2026",
             is_active=True,
+            status=Event.Status.REGISTRATION_OPEN,
             start_date=timezone.now() + timedelta(days=20),
             end_date=timezone.now() + timedelta(days=22),
         )

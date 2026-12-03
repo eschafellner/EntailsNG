@@ -49,11 +49,12 @@ class ConfiguredSMTPBackend(BaseEmailBackend):
 
         # 1. Kill-Switch
         if not cfg.is_enabled:
+            # Keine Empfängeradressen im Log (personenbezogen; Audit 2026-11, Härtung 30).
             logger.warning(
                 "E-Mail-Versand ist in den Einstellungen ausgeschaltet. "
-                "%d Nachricht(en) wurden nicht gesendet. Empfänger: %s",
+                "%d Nachricht(en) an %d Empfänger wurden nicht gesendet.",
                 len(email_messages),
-                ', '.join(a for m in email_messages for a in m.to),
+                sum(len(m.to) for m in email_messages),
             )
             return 0
 

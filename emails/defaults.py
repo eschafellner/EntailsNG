@@ -277,3 +277,56 @@ DEFAULT_EMAIL_TEMPLATES.update({
         'placeholder_info': _REGISTRATION_PLACEHOLDERS,
     },
 })
+
+# Hinweise an die bisherige Adresse bei einer E-Mail-Änderung (Security-Audit 2026-11, Fund 3).
+DEFAULT_EMAIL_TEMPLATES.update({
+    'email_change_requested_notice': {
+        'name': 'Hinweis: E-Mail-Änderung angefordert (an bisherige Adresse)',
+        'subject': 'Änderung deiner E-Mail-Adresse angefordert',
+        'content': '''<p>Hallo <strong>{full_name}</strong>,</p>
+<p>für dein Konto <strong>{username}</strong> wurde gerade eine Änderung der E-Mail-Adresse auf <strong>{new_email}</strong> angefordert.</p>
+<p>Warst du das nicht? Dann ändere bitte sofort dein Passwort und wende dich an das Orga-Team. Solange der Bestätigungscode an die neue Adresse nicht eingegeben wurde, bleibt diese Adresse hinterlegt.</p>
+<p>Viele Grüße,<br>Dein EntailsNG Team</p>''',
+        'is_active': True,
+        'placeholder_info': '''Verfügbare Platzhalter für diese Vorlage:
+- {username}: Benutzername
+- {full_name}: Vor- und Nachname (oder Benutzername)
+- {new_email}: angeforderte neue E-Mail-Adresse''',
+    },
+    'email_change_completed_notice': {
+        'name': 'Hinweis: E-Mail-Adresse geändert (an bisherige Adresse)',
+        'subject': 'Deine E-Mail-Adresse wurde geändert',
+        'content': '''<p>Hallo <strong>{full_name}</strong>,</p>
+<p>die E-Mail-Adresse deines Kontos <strong>{username}</strong> wurde auf <strong>{new_email}</strong> geändert. An diese Adresse gehen ab jetzt alle Nachrichten, auch Links zum Zurücksetzen des Passworts.</p>
+<p>Warst du das nicht? Dann wende dich bitte umgehend an das Orga-Team.</p>
+<p>Viele Grüße,<br>Dein EntailsNG Team</p>''',
+        'is_active': True,
+        'placeholder_info': '''Verfügbare Platzhalter für diese Vorlage:
+- {username}: Benutzername
+- {full_name}: Vor- und Nachname (oder Benutzername)
+- {new_email}: neue E-Mail-Adresse''',
+    },
+})
+
+# Hinweis an alle Superuser bei Änderung der Bankverbindung (Security-Audit 2026-11, Härtung 59).
+DEFAULT_EMAIL_TEMPLATES.update({
+    'payment_details_changed_notice': {
+        'name': 'Hinweis: Bankverbindung geändert (an Superuser)',
+        'subject': 'Bankverbindung für Überweisungen wurde geändert',
+        'content': '''<p>Hallo {username},</p>
+<p><strong>{actor}</strong> hat am {changed_at} die Bankverbindung in der allgemeinen Konfiguration geändert ({changed_fields}).</p>
+<div style="background: #f1f5f9; color: #0f172a; padding: 16px; border-radius: 8px; margin: 16px 0;">
+  <p><strong>Kontoinhaber:</strong> {kontoinhaber}</p>
+  <p><strong>IBAN:</strong> {iban}</p>
+  <p><strong>BIC:</strong> {bic}</p>
+</div>
+<p>Diese Daten erscheinen ab sofort in Zahlungs-QR-Codes, auf dem Dashboard und in Bestätigungsmails. War die Änderung nicht abgesprochen, prüfe sie bitte umgehend.</p>''',
+        'is_active': True,
+        'placeholder_info': '''Verfügbare Platzhalter für diese Vorlage:
+- {username}: empfangender Superuser
+- {actor}: Benutzername der ändernden Person
+- {changed_fields}: geänderte Felder
+- {kontoinhaber}, {iban}, {bic}: neue Werte
+- {changed_at}: Zeitpunkt (Europe/Vienna)''',
+    },
+})

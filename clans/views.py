@@ -15,7 +15,7 @@ from events.models import Event, EventRegistration
 from seating.services import get_user_seat_map
 from seating.clan_services import clan_seats_enabled, selection_status
 from .forms import ClanForm, ClanJoinPasswordForm
-from .models import Clan, ClanMembership
+from .models import Clan, ClanMembership, ClanRemoval
 from .services import ClanManagementError, leave_clan, locked_management, manage_member, manage_request
 from .texts import TEXTS
 
@@ -26,6 +26,9 @@ def clan_list_view(request):
     Zeigt für jeden Clan die Mitgliederanzahl sowie optional die Anzahl der für das aktive Event angemeldeten Mitglieder.
     """
     active_event = Event.objects.get_active()
+    # F-025: Anmeldezahlen nur für veröffentlichte Events (Staff immer).
+    if active_event and not active_event.participation_visible_to(request.user):
+        active_event = None
     user_membership = (
         ClanMembership.get_user_active_membership(request.user)
         if request.user.is_authenticated
@@ -109,7 +112,8 @@ def clan_detail_view(request, slug):
     # Sitzplätze aller Mitglieder beim aktiven Event via Domain Service abfragen (N+1 Vermeidung)
     active_event = Event.objects.get_active()
     user_seat_map = {}
-    if active_event and accepted_memberships:
+    # F-025: Sitzplätze nur bei veröffentlichten Events (Staff immer); Admin-Steuerung bleibt.
+    if active_event and accepted_memberships and active_event.participation_visible_to(request.user):
         member_user_ids = [m.user_id for m in accepted_memberships]
         user_seat_map = get_user_seat_map(active_event, member_user_ids)
 
@@ -284,6 +288,11 @@ def clan_join_password_view(request, slug):
             with locked_management(clan.pk, request.user.pk, require_admin=False) as (locked_clan, _):
                 if ClanMembership.get_user_active_membership(request.user):
                     messages.error(request, get_translation('msg_clan_already_member', 'Du bist bereits Mitglied in einem Clan.'))
+                elif ClanRemoval.objects.filter(clan=locked_clan, user=request.user).exists():
+                    # Entfernte Mitglieder kehren nur über eine angenommene Beitrittsanfrage zurück.
+                    messages.error(request, get_translation('msg_clan_removed_rejoin',
+                        'Du wurdest aus diesem Clan entfernt. Ein direkter Beitritt per Passwort ist nicht möglich; '
+                        'stelle bitte eine Beitrittsanfrage an die Clan-Admins.'))
                 elif locked_clan.check_password(entered_password):
                     ClanMembership.objects.filter(user=request.user, clan=locked_clan).delete()
                     ClanMembership.objects.create(user=request.user, clan=locked_clan,
@@ -313,6 +322,14 @@ def clan_request_join_view(request, slug):
             f'Du bist bereits Mitglied im Clan "{existing_membership.clan.name}".',
         )
         return redirect('clan_detail', slug=clan.slug)
+
+    # Begrenzt Anfrage-Spam an Clan-Admins, auch direkt nach einer Ablehnung
+    # (Security-Audit 2026-11, Härtung 39/62).
+    for key, limit in ((f'clan_request_user_{request.user.pk}', 5), (f'clan_request_ip_{get_client_ip(request)}', 25)):
+        if not reserve_rate_limit(key, limit=limit, timeout=600):
+            messages.error(request, get_translation('msg_clan_join_rate_limit',
+                'Zu viele Beitrittsversuche. Bitte warte 10 Minuten.'))
+            return redirect('clan_detail', slug=clan.slug)
 
     membership, created = ClanMembership.objects.get_or_create(
         user=request.user,

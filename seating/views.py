@@ -118,6 +118,9 @@ def get_event_seating_api(request, event_id):
         )
 
     is_authenticated = request.user.is_authenticated
+    # F-025: Namen, Clans und Check-in nur bei veröffentlichten Events (Staff immer);
+    # sonst nur Belegt/Frei. Der eigene Platz bleibt erkennbar.
+    show_names = bool(is_authenticated and plan.event and plan.event.participation_visible_to(request.user))
     user_clan_map = {}
     current_user_clan_name = None
     user_clan_id = None
@@ -158,7 +161,7 @@ def get_event_seating_api(request, event_id):
         if c.reservation_status == SeatingCell.ReservationStatus.BLOCKED:
             computed_status = 'BLOCKED'
         elif c.registration and c.registration.event_id == plan.event_id:
-            if is_authenticated:
+            if show_names or (is_authenticated and c.registration.user_id == request.user.id):
                 user = c.registration.user
                 username = user.username if user else None
                 if user:
@@ -603,6 +606,18 @@ def admin_toggle_block_seat(request):
         return JsonResponse({'status': 'error', 'message': 'Der Sperrstatus konnte nicht geändert werden. Bitte versuche es erneut.'}, status=500)
 
 
+def _optional_id(value):
+    if value is None or value == '':
+        return None
+    if isinstance(value, bool):
+        raise ValueError(value)
+    if isinstance(value, str) and value.isascii() and value.isdecimal():
+        value = int(value)
+    if type(value) is not int or not 0 < value <= 2 ** 63 - 1:
+        raise ValueError(value)
+    return value
+
+
 @staff_member_required
 @require_POST
 @seating_write
@@ -623,6 +638,12 @@ def admin_release_seat(request):
         y = data.get('y')
     except (json.JSONDecodeError, AttributeError):
         return JsonResponse({'status': 'error', 'message': 'Ungültiges JSON-Format.'}, status=400)
+    # Ungültige IDs als 400 statt als 500 (Security-Audit 2026-11, Härtung 38).
+    try:
+        registration_id = _optional_id(registration_id)
+        event_id = _optional_id(event_id)
+    except ValueError:
+        return JsonResponse({'status': 'error', 'message': 'Ungültige Anmeldungs- oder Veranstaltungs-ID.'}, status=400)
 
     try:
         # Fall 1: Freigabe über Registration-ID

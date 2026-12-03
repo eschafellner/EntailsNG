@@ -13,6 +13,13 @@ from .exceptions import EventFullError, EventLifecycleError
 from .services import EventLifecycleService
 
 
+
+def csv_safe(value):
+    """Verhindert Formel-Injection in Excel (Security-Audit 2026-11, Härtung 40)."""
+    if isinstance(value, str) and value[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        return "'" + value
+    return value
+
 class EventAdminForm(forms.ModelForm):
     clone_seating_from = forms.ModelChoiceField(
         queryset=SeatingPlan.objects.all(),
@@ -397,7 +404,8 @@ class EventRegistrationAdmin(admin.ModelAdmin):
         response.write('\ufeff'.encode('utf-8'))
 
         writer = csv.writer(response, delimiter=';')
-        writer.writerow([
+        safe_row = lambda row: writer.writerow([csv_safe(value) for value in row])  # noqa: E731
+        safe_row([
             'Username',
             'Ticket-Code',
             'Vorname',
@@ -426,7 +434,7 @@ class EventRegistrationAdmin(admin.ModelAdmin):
                 else ''
             )
 
-            writer.writerow([
+            safe_row([
                 reg.user.username,
                 reg.short_code,
                 reg.user.first_name,

@@ -32,8 +32,43 @@ def _dispatch_email(template_key, recipient_email, context_data, user_id=None):
         dispatch()
 
 
+# Unbestätigte Registrierungen blockieren ihre Adresse nur so lange (Security-Audit 2026-11, Fund 6).
+STALE_UNVERIFIED_HOURS = 24
+
+
+def stale_unverified_users(now=None):
+    """Nie bestätigte, nie angemeldete Gastkonten ohne fachliche Spuren, älter als 24 Stunden.
+
+    Solche Konten können von Dritten mit fremder Adresse angelegt worden sein. Sie gelten
+    weder bei der Registrierung als belegt, noch bleiben sie dauerhaft erhalten.
+    """
+    cutoff = (now or timezone.now()) - timedelta(hours=STALE_UNVERIFIED_HOURS)
+    return User.objects.filter(
+        is_active=False, email_verified=False, last_login__isnull=True, is_banned=False,
+        deleted_at__isnull=True, is_staff=False, is_superuser=False, role=User.Roles.USER,
+        date_joined__lt=cutoff, orga_bans__isnull=True, registrations__isnull=True,
+        clan_memberships__isnull=True, tournament_memberships__isnull=True,
+    )
+
+
 class UserService:
     """Zentraler Service für Account-Lifecycle, Verifizierung und Sicherheitsaktionen."""
+
+    @staticmethod
+    def purge_stale_unverified(dry_run=False):
+        """Löscht verwaiste unbestätigte Registrierungen; gibt die Anzahl zurück."""
+        ids = list(stale_unverified_users().values_list('pk', flat=True))
+        if dry_run or not ids:
+            return len(ids)
+        deleted = 0
+        for pk in ids:
+            with transaction.atomic():
+                # Unter Zeilensperre erneut prüfen: Das Konto könnte gerade bestätigt werden.
+                user = User.objects.select_for_update(no_key=True).filter(pk=pk).first()
+                if user and stale_unverified_users().filter(pk=pk).exists():
+                    user.delete()
+                    deleted += 1
+        return deleted
 
     @staticmethod
     def register_user(user_creation_form):
@@ -45,6 +80,9 @@ class UserService:
             from .moderation import lock_email, assert_registration_allowed
             lock_email(user.email)
             assert_registration_allowed(user.email)
+            # Ein nie bestätigtes Altkonto mit derselben Adresse gibt sie frei (Fund 6).
+            for stale in stale_unverified_users().filter(email__iexact=user.email).select_for_update(of=('self',)):
+                stale.delete()
             user.is_active = False
             user.email_verified = False
             user.save()
@@ -84,9 +122,10 @@ class UserService:
         return code_obj
 
     @staticmethod
-    def request_email_change(user, new_email):
+    def request_email_change(user, new_email, notify_current=True):
         """Startet eine E-Mail-Änderung für das Profil.
         Prüft Eindeutigkeit, erzeugt Bestätigungscode und queued E-Mail an die neue Adresse.
+        Die bisherige Adresse erhält einen Hinweis (nicht bei erneut angefordertem Code).
         """
         normalized_new_email = new_email.strip().lower()
         if User.objects.filter(email__iexact=normalized_new_email).exclude(pk=user.pk).exists():
@@ -104,6 +143,11 @@ class UserService:
                 'new_email': normalized_new_email,
             }
             _dispatch_email('email_change_verification', normalized_new_email, context_data, user.pk)
+            if notify_current and user.email:
+                _dispatch_email('email_change_requested_notice', user.email, {
+                    'username': user.username, 'full_name': context_data['full_name'],
+                    'new_email': normalized_new_email,
+                }, user.pk)
 
         return code_obj, 'success'
 
@@ -144,7 +188,7 @@ class UserService:
             return None, 'no_pending_change'
 
         target_email = pending['new_email']
-        return UserService.request_email_change(user, target_email)
+        return UserService.request_email_change(user, target_email, notify_current=False)
 
     @staticmethod
     def cancel_email_change(user):
@@ -155,12 +199,25 @@ class UserService:
 
     @staticmethod
     def confirm_email_change(user, code_input):
-        """Bestätigt den E-Mail-Änderungscode und übernimmt die neue Adresse atomar."""
-        return EmailVerificationCode.verify_and_consume(
+        """Bestätigt den E-Mail-Änderungscode und übernimmt die neue Adresse atomar.
+
+        Bei Erfolg erhält die bisherige Adresse einen Hinweis; verify_and_consume erhöht
+        session_version, damit andere Sitzungen enden. Die aufrufende View erhält die
+        eigene Sitzung mit update_session_auth_hash.
+        """
+        old_email = User.objects.values_list('email', flat=True).get(pk=user.pk)
+        result = EmailVerificationCode.verify_and_consume(
             user=user,
             code_input=code_input,
             is_email_change=True,
         )
+        if result[0] == 'success' and old_email and old_email.lower() != user.email.lower():
+            _dispatch_email('email_change_completed_notice', old_email, {
+                'username': user.username,
+                'full_name': user.get_full_name() or user.username,
+                'new_email': user.email,
+            }, user.pk)
+        return result
 
     @staticmethod
     def _user_teams(user):

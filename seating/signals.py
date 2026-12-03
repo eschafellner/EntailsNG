@@ -63,3 +63,13 @@ def close_clan_holds_with_event(sender, instance, raw=False, **kwargs):
             process_payments(event_id=instance.pk)
             for allocation in ClanSeatAllocation.objects.select_for_update().filter(event=instance, expired_at__isnull=True):
                 expire_allocation(allocation, timezone.now())
+
+
+@receiver(pre_delete, sender='clans.Clan')
+def remember_clan_seat_usage(sender, instance, **kwargs):
+    """Vormerkungen und Orga-Sperren eines aufgelösten Clans gelten für seine Admins weiter.
+
+    Gilt für jede Auflösung, auch durch die Orga im Admin (Security-Audit 2026-11, Fund 11).
+    """
+    from .clan_services import record_clan_dissolution
+    record_clan_dissolution(instance)

@@ -12,11 +12,34 @@ map $http_x_forwarded_proto $tunnel_proto {
     https https;
 }
 
+# Unbekannte Host-Header beantwortet nginx gar nicht (Security-Audit 2026-11, Härtung 2).
+# Weitere zulässige Namen (z. B. die LAN-IP für Vor-Ort-Betrieb) über NGINX_EXTRA_SERVER_NAMES.
+# Der interne Tunnel-Port 8080 ist nicht veröffentlicht und bleibt ohne Default-Server.
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+    return 444;
+}
+
+# Ohne SNI (Zugriff per IP) wählt nginx für den Handshake den Default-Server. Er schließt den
+# Handshake daher mit dem vorhandenen Zertifikat ab; erst der Host-Header entscheidet, ob ein
+# freigegebener Name (DOMAIN_NAME, NGINX_EXTRA_SERVER_NAMES) bedient wird oder 444 folgt.
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+    ssl_certificate /etc/letsencrypt/live/${DOMAIN_NAME}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN_NAME}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    return 444;
+}
+
 # Öffentlicher HTTP-Eingang: fremde Proxy-Header werden nicht vertraut.
 server {
     listen 80;
     listen [::]:80;
-    server_name ${DOMAIN_NAME};
+    server_name ${DOMAIN_NAME} ${NGINX_EXTRA_SERVER_NAMES};
 
     client_max_body_size 25M;
 
@@ -38,12 +61,14 @@ server {
         alias /app/media/;
         expires 7d;
         add_header Cache-Control "public, no-transform";
+        # Uploads nie als anderer Typ interpretieren und nie als aktives Dokument ausführen
+        # (Security-Audit 2026-11, Härtung 14).
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" always;
     }
 
-    # Backups are streamed to disk; larger uploads are permitted only on admin backup routes.
+    # Port 80 leitet ohnehin auf HTTPS um; große Uploads gibt es hier nicht.
     location ^~ /admin/backups/ {
-        client_max_body_size 1024M;
-        client_body_timeout 300s;
         if ($scheme = http) {
             return 301 https://$host$request_uri;
         }
@@ -81,7 +106,7 @@ server {
 server {
     listen 8080;
     listen [::]:8080;
-    server_name ${DOMAIN_NAME};
+    server_name ${DOMAIN_NAME} ${NGINX_EXTRA_SERVER_NAMES};
 
     client_max_body_size 25M;
 
@@ -103,13 +128,47 @@ server {
         alias /app/media/;
         expires 7d;
         add_header Cache-Control "public, no-transform";
+        # Uploads nie als anderer Typ interpretieren und nie als aktives Dokument ausführen
+        # (Security-Audit 2026-11, Härtung 14).
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" always;
     }
 
-    # Backups are streamed to disk; larger uploads are permitted only on admin backup routes.
-    location ^~ /admin/backups/ {
+    # Nur die Upload-Route selbst darf große Bodies annehmen. auth_request prüft vor dem Lesen
+    # des Bodys, dass eine aktive Superuser-Sitzung besteht; anonyme Uploads verwirft nginx
+    # ungelesen (Security-Audit 2026-11). Übrige Backup-Routen gelten mit dem Standardlimit.
+    location = /admin/backups/ {
+        auth_request /_backup_upload_auth;
         client_max_body_size 1024M;
         client_body_timeout 300s;
+        proxy_pass http://django;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $tunnel_client_ip;
+        proxy_set_header CF-Connecting-IP "";
+        proxy_set_header X-Forwarded-For $tunnel_client_ip;
+        proxy_set_header X-Forwarded-Proto $tunnel_proto;
+        proxy_redirect off;
+        proxy_read_timeout 300s;
+    }
 
+    location = /_backup_upload_auth {
+        internal;
+        # Prüft die Content-Length der Hauptanfrage mit; der Body selbst wird hier nicht gelesen.
+        client_max_body_size 1024M;
+        proxy_pass http://django/admin/backups/upload-auth/;
+        proxy_method GET;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Original-Method $request_method;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $tunnel_client_ip;
+        proxy_set_header CF-Connecting-IP "";
+        proxy_set_header X-Forwarded-For $tunnel_client_ip;
+        proxy_set_header X-Forwarded-Proto $tunnel_proto;
+        proxy_redirect off;
+    }
+
+    location ^~ /admin/backups/ {
         proxy_pass http://django;
         proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $tunnel_client_ip;
@@ -143,7 +202,7 @@ server {
     listen 443 ssl;
     listen [::]:443 ssl;
     http2 on;
-    server_name ${DOMAIN_NAME};
+    server_name ${DOMAIN_NAME} ${NGINX_EXTRA_SERVER_NAMES};
 
     ssl_certificate /etc/letsencrypt/live/${DOMAIN_NAME}/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/${DOMAIN_NAME}/privkey.pem;
@@ -170,6 +229,10 @@ server {
         alias /app/media/;
         expires 7d;
         add_header Cache-Control "public, no-transform";
+        # Uploads nie als anderer Typ interpretieren und nie als aktives Dokument ausführen
+        # (Security-Audit 2026-11, Härtung 14).
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" always;
     }
 
     location /.well-known/acme-challenge/ {
@@ -177,9 +240,41 @@ server {
     }
 
     # Reverse Proxy zu Gunicorn
-    location ^~ /admin/backups/ {
+    # Nur die Upload-Route selbst darf große Bodies annehmen. auth_request prüft vor dem Lesen
+    # des Bodys, dass eine aktive Superuser-Sitzung besteht; anonyme Uploads verwirft nginx
+    # ungelesen (Security-Audit 2026-11). Übrige Backup-Routen gelten mit dem Standardlimit.
+    location = /admin/backups/ {
+        auth_request /_backup_upload_auth;
         client_max_body_size 1024M;
         client_body_timeout 300s;
+        proxy_pass http://django;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header CF-Connecting-IP "";
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_redirect off;
+        proxy_read_timeout 300s;
+    }
+
+    location = /_backup_upload_auth {
+        internal;
+        # Prüft die Content-Length der Hauptanfrage mit; der Body selbst wird hier nicht gelesen.
+        client_max_body_size 1024M;
+        proxy_pass http://django/admin/backups/upload-auth/;
+        proxy_method GET;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Original-Method $request_method;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header CF-Connecting-IP "";
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_redirect off;
+    }
+
+    location ^~ /admin/backups/ {
         proxy_pass http://django;
         proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;

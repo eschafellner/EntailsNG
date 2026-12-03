@@ -19,7 +19,10 @@ FORMAT_VERSION = 1
 # Gastfotos des erweiterten Check-ins werden bewusst nicht gesichert: kurze Löschfrist,
 # nach einem Restore nimmt die Orga sie neu auf. Passend zu users.models.GUEST_PHOTO_DIR.
 EXCLUDED_MEDIA_DIRS = ('private_media/guest_photos',)
-EXCLUDED_TABLE_DATA = ('users_guestphoto',)
+# Tabellendaten, die nie ins Archiv gehören. Sessions und Bestätigungscodes löscht die
+# Wiederherstellung ohnehin; im Archiv vergrößerten sie nur den Schaden eines geleakten
+# Backups samt Schlüssel (Security-Audit 2026-11, Härtung 18).
+EXCLUDED_TABLE_DATA = ('users_guestphoto', 'django_session', 'users_emailverificationcode')
 
 
 def is_excluded_media(name):

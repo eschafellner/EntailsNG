@@ -200,7 +200,8 @@ class UserBanAdmin(admin.ModelAdmin):
         return self.action_view(request, ban=get_object_or_404(UserBan, pk=object_id))
 
     def action_view(self, request, *, ban=None, email_action=False):
-        if not moderation.can_manage_bans(request.user):
+        # Gleiche Rechte wie CustomUserAdmin.moderation_view und docs/user-bans.md (Audit 2026-11).
+        if not moderation.can_manage_bans(request.user) or not request.user.has_perm('users.change_user'):
             raise PermissionDenied
         if request.method not in ('GET', 'POST'):
             return HttpResponseNotAllowed(['GET', 'POST'])

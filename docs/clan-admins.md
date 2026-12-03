@@ -17,6 +17,12 @@ die neue Übersicht Namen und Anzahl der aktiven, bestätigten Admins.
   kann geändert werden, wenn ein weiterer aktiver Admin vorhanden ist.
 - **Abbrechen** schließt die Bestätigung ohne Änderung. Erfolg und Fehler werden
   nach einer Aktion im Clanprofil angezeigt.
+- **Entfernen** beendet die Mitgliedschaft und vermerkt die Entfernung
+  (`ClanRemoval`). Das entfernte Mitglied kann danach nicht mehr per
+  Clan-Passwort beitreten, wohl aber eine Beitrittsanfrage stellen; nimmt ein
+  Clan-Admin sie an, entfällt der Vermerk. Die Orga kann einen Vermerk unter
+  „Entfernte Clan-Mitglieder“ löschen. Freiwilliger Austritt sperrt nicht
+  (Security-Audit 2026-11, Fund 8).
 - Der letzte aktive Admin kann nicht herabgestuft werden. Ein deaktiviertes
   Adminkonto zählt dabei nicht als Ersatz. Die Oberfläche erläutert die Sperre;
   der Server prüft sie auch bei direkt gesendeten oder veralteten Formularen.

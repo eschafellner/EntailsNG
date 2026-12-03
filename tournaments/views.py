@@ -635,6 +635,9 @@ def match_update_score(request, match_id):
     Validierung und Berechtigungsprüfung (inkl. Fairplay-Schutz) erfolgen
     vollständig und atomar im Service unter DB-Row-Locks.
     """
+    # Wie die übrigen Turnier-Views nur sichtbare Turniere (Security-Audit 2026-11, Härtung 33).
+    get_object_or_404(TournamentMatch.objects.filter(tournament__in=Tournament.objects.visible_to(request.user)),
+                      id=match_id)
     try:
         score1 = request.POST.get('score_team1', request.POST.get('score1'))
         score2 = request.POST.get('score_team2', request.POST.get('score2'))
@@ -689,7 +692,8 @@ def match_update_ffa_score(request, match_id):
     Erfasst Ränge und Scores für alle Teilnehmer eines FFA-Matches.
     """
     match_obj = get_object_or_404(
-        TournamentMatch.objects.select_related('tournament'),
+        TournamentMatch.objects.select_related('tournament')
+        .filter(tournament__in=Tournament.objects.visible_to(request.user)),
         id=match_id
     )
     tournament = match_obj.tournament
@@ -966,11 +970,13 @@ def team_detail(request, slug):
     if request.user.is_authenticated:
         user_membership = team.memberships.filter(user=request.user).select_related('added_by').first()
 
-    # Roster-Status für das aktive Event prüfen
+    # Roster-Status für das aktive Event prüfen; F-025: nur bei veröffentlichten Events (Staff immer).
     roster_with_event_status = []
-    if active_event:
+    show_event_status = bool(active_event and active_event.participation_visible_to(request.user))
+    if show_event_status:
         for m in accepted_members:
-            reg = EventRegistration.objects.filter(user=m.user, event=active_event).first()
+            reg = (EventRegistration.objects.filter(user=m.user, event=active_event, cancelled_at__isnull=True)
+                   .exclude(payment_status=EventRegistration.PaymentStatus.CANCELLED).first())
             roster_with_event_status.append({
                 'membership': m,
                 'user': m.user,
@@ -992,6 +998,7 @@ def team_detail(request, slug):
     context = {
         'team': team,
         'active_event': active_event,
+        'show_event_status': show_event_status,
         'is_team_archived': is_team_archived,
         'is_team_full': is_team_full,
         'accepted_members': accepted_members,
@@ -1265,6 +1272,16 @@ def team_leave(request, slug):
             ),
         )
         return redirect('team_detail', slug=slug)
+    elif res == 'archived':
+        messages.info(
+            request,
+            get_translation(
+                'msg_team_leave_archived',
+                'Du hast das Team "{team_name}" verlassen. Da du das letzte Mitglied warst, wurde das Team archiviert; seine Turnierergebnisse bleiben erhalten.',
+                team_name=team.name,
+            ),
+        )
+        return redirect('team_list')
     elif res == 'deleted':
         messages.info(
             request,
@@ -1349,11 +1366,14 @@ def team_kick_member(request, slug, user_id):
     if membership:
         kicked_username = membership.user.username
         membership.delete()
+        # Mit dem alten Code könnte das Mitglied sofort wieder beitreten (Security-Audit 2026-11, Fund 9).
+        team.invite_code = generate_invite_code()
+        team.save(update_fields=['invite_code'])
         messages.success(
             request,
             get_translation(
                 'msg_team_kicked',
-                'Mitglied "{username}" wurde aus dem Team entfernt.',
+                'Mitglied "{username}" wurde aus dem Team entfernt. Der Einladungscode wurde erneuert.',
                 username=kicked_username,
             ),
         )

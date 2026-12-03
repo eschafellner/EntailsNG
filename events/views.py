@@ -295,18 +295,19 @@ def toggle_check_in_api(request):
             status=404,
         )
 
-    feedback_details = scanner_guest_details(registration)
-
+    # Gastdetails erst nach der Event-Prüfung berechnen: Für fremde Events gibt der Scanner
+    # keine Namen, Fotos oder Sitzplätze aus (Security-Audit 2026-11, Härtung 8).
     active_event = get_active_event()
     if not active_event or registration.event_id != active_event.id:
         return JsonResponse(
             {
-                **feedback_details,
                 'status': 'error',
                 'message': 'Check-in abgelehnt: Diese Anmeldung gehört nicht zur aktuellen Veranstaltung.',
             },
             status=400,
         )
+
+    feedback_details = scanner_guest_details(registration)
 
     if registration.is_checked_in:
         registration.check_out()
@@ -714,15 +715,14 @@ def guest_list_view(request, slug=None):
     Beinhaltet Suchfunktion für Username und Filter für Clans sowie die Anzeige des letzten Kontochecks.
     """
     # F-025: Ohne Staff-Konto nur veröffentlichte Events (keine Entwürfe, beendeten/abgesagten Events).
-    published = (Event.Status.REGISTRATION_OPEN, Event.Status.RUNNING)
     is_staff = request.user.is_authenticated and request.user.is_staff
     if slug:
         event = get_object_or_404(Event, slug=slug)
-        if not is_staff and event.effective_status not in published:
+        if not event.participation_visible_to(request.user):
             raise Http404
     else:
         event = get_active_event()
-        if event and not is_staff and event.effective_status not in published:
+        if event and not event.participation_visible_to(request.user):
             event = None
 
     registrations = []

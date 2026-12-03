@@ -112,6 +112,24 @@ Anzahl und Bezeichnungen offener Plätze sowie den Sitzplan-Link.
 **PUBLIC_BASE_URL** muss für vollständige Links auf die öffentliche Adresse zeigen.
 Ohne Angabe wird für lokale Entwicklung `http://localhost:8000` verwendet.
 
+## Auflösen und Neugründen
+
+Ein Clan, der aufgelöst wird (letztes Mitglied tritt aus, Kontolöschung oder
+Löschung durch die Orga), hinterlässt für seine Admins, das austretende letzte
+Mitglied und den Ersteller einer Vormerkung eine **Clan-Vormerksperre**
+(`seating.ClanSeatRestriction`):
+
+- Hatte der Clan eine Vormerkung für eine Veranstaltung, können diese Personen
+  für dieselbe Veranstaltung keine neue Clan-Vormerkung beginnen.
+- Hatte der Clan das Kontingent 0 (Orga-Sperre), gilt die Sperre für alle
+  Veranstaltungen.
+- Unabhängig davon beginnt niemand eine zweite Vormerkung für eine
+  Veranstaltung, für die er schon in einem anderen Clan vorgemerkt hat.
+
+Die Orga hebt eine Sperre unter „Clan-Vormerksperren“ durch Löschen auf.
+Hintergrund: Ohne diese Regel ließen sich durch Auflösen und Neugründen
+abgelaufene Fristen und die Orga-Sperre umgehen (Security-Audit 2026-11, Fund 11).
+
 ## Datenmodell und Konsistenz
 
 `ClanSeatConfiguration` ist ein Singleton. `Clan.seat_limit_override` bleibt

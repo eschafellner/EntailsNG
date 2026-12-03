@@ -175,3 +175,26 @@ class ClanMembership(models.Model):
         if not user or not user.is_authenticated:
             return None
         return cls.objects.filter(user=user, status=cls.Status.ACCEPTED).select_related('clan').first()
+
+
+class ClanRemoval(models.Model):
+    """Von Clan-Admins entfernte Mitglieder dürfen nicht per Clan-Passwort zurückkehren.
+
+    Eine Beitrittsanfrage bleibt möglich; nimmt ein Admin sie an, entfällt der Eintrag
+    (Security-Audit 2026-11, Fund 8).
+    """
+    clan = models.ForeignKey(Clan, on_delete=models.CASCADE, related_name='removals', verbose_name="Clan")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                             related_name='clan_removals', verbose_name="Benutzer")
+    removed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name='+', verbose_name="Entfernt von")
+    removed_at = models.DateTimeField(verbose_name="Entfernt am")
+
+    class Meta:
+        verbose_name = "Entferntes Clan-Mitglied"
+        verbose_name_plural = "Entfernte Clan-Mitglieder"
+        constraints = [models.UniqueConstraint(fields=['clan', 'user'], name='unique_clan_removal')]
+        ordering = ['-removed_at']
+
+    def __str__(self):
+        return f"{self.user} aus {self.clan} entfernt"

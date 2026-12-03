@@ -30,6 +30,7 @@ class UserModelTests(TestCase):
 class RegistrationViewTests(TestCase):
 
     def setUp(self):
+        cache.clear()  # IP-Limit der Registrierung zwischen Tests zurücksetzen
         self.email_settings = GeneralEmailSettings.load()
         self.email_settings.transport_mode = GeneralEmailSettings.TransportMode.ENV
         self.email_settings.sender_email = 'noreply@example.com'
@@ -81,6 +82,7 @@ class RegistrationViewTests(TestCase):
 class DoubleOptInTests(TestCase):
 
     def setUp(self):
+        cache.clear()  # IP-Limit der Registrierung zwischen Tests zurücksetzen
         self.email_settings = GeneralEmailSettings.load()
         self.email_settings.transport_mode = GeneralEmailSettings.TransportMode.ENV
         self.email_settings.sender_email = 'noreply@example.com'
@@ -267,7 +269,7 @@ class ProfileViewTests(TestCase):
                 reverse('profile'),
                 {
                     'update_profile': '1',
-                    'email': 'new@example.com',
+                    'email': 'new@example.com', 'current_password': 'OldPassword123!',
                     'first_name': 'Max', 'last_name': 'Mustermann', 'birthday': '1995-03-12',
                 },
             )
@@ -285,6 +287,70 @@ class ProfileViewTests(TestCase):
 
         # Mail wurde an new@example.com gesendet
         self.assertTrue(any('new@example.com' in m.to for m in mail.outbox))
+
+    def _request_change(self, **extra):
+        data = {'update_profile': '1', 'email': 'attacker@example.com', 'first_name': 'Max',
+                'last_name': 'Mustermann', 'birthday': '1995-03-12', **extra}
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(reverse('profile'), data)
+
+    def test_email_change_requires_current_password(self):
+        """Audit 2026-11, Fund 3: Ohne bzw. mit falschem Passwort keine E-Mail-Änderung."""
+        from django.core import mail
+        self.client.login(username='profuser', password='OldPassword123!')
+        for extra in ({}, {'current_password': 'falsch'}):
+            response = self._request_change(**extra)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('current_password', response.context['profile_form'].errors)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, 'old@example.com')
+        self.assertEqual(self.user.birthday, date(1995, 3, 10))
+        self.assertFalse(self.user.verification_codes.exists())
+        self.assertEqual(mail.outbox, [])
+        # Nur der falsche Versuch zählt als Fehlversuch.
+        self.assertEqual(self.user.failed_login_attempts, 1)
+
+    def test_email_change_honours_account_lock(self):
+        from django.utils import timezone
+        from datetime import timedelta
+        User.objects.filter(pk=self.user.pk).update(locked_until=timezone.now() + timedelta(minutes=10))
+        self.client.force_login(self.user)
+        response = self._request_change(current_password='OldPassword123!')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('current_password', response.context['profile_form'].errors)
+        self.assertFalse(self.user.verification_codes.exists())
+
+    def test_profile_without_email_change_needs_no_password(self):
+        self.client.login(username='profuser', password='OldPassword123!')
+        response = self._request_change(email='old@example.com')
+        self.assertRedirects(response, reverse('profile'))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.birthday, date(1995, 3, 12))
+
+    def test_email_change_notifies_old_address_and_ends_other_sessions(self):
+        from django.core import mail
+        from django.test import Client
+        from users.models import EmailVerificationCode
+        other = Client()
+        other.login(username='profuser', password='OldPassword123!')
+        self.client.login(username='profuser', password='OldPassword123!')
+        self._request_change(current_password='OldPassword123!')
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ['attacker@example.com', 'old@example.com'])
+        notice = next(m for m in mail.outbox if m.to == ['old@example.com'])
+        self.assertIn('attacker@example.com', notice.body)
+        mail.outbox.clear()
+
+        code = EmailVerificationCode.objects.get(user=self.user, new_email='attacker@example.com')
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse('profile'), {'confirm_email_change': '1', 'verification_code': code.code})
+        self.assertRedirects(response, reverse('profile'))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, 'attacker@example.com')
+        self.assertEqual([m.to for m in mail.outbox], [['old@example.com']])
+        self.assertIn('attacker@example.com', mail.outbox[0].body)
+        # Diese Sitzung bleibt angemeldet, die andere endet.
+        self.assertEqual(self.client.get(reverse('profile')).status_code, 200)
+        self.assertEqual(other.get(reverse('profile')).status_code, 302)
 
     def test_confirm_email_change_success(self):
         """Bestätigung mit gültigem Code schließt E-Mail-Änderung erfolgreich ab."""
@@ -619,20 +685,23 @@ class VerificationCodeCooldownAndLimitTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             resp1 = self.client.post(
                 reverse('profile'),
-                {'update_profile': '1', 'first_name': 'Max', 'last_name': 'Mustermann', 'email': 'attempt1@example.com'},
+                {'update_profile': '1', 'first_name': 'Max', 'last_name': 'Mustermann', 'email': 'attempt1@example.com',
+                 'current_password': 'Password123!'},
                 follow=True,
             )
         self.assertEqual(resp1.status_code, 200)
         self.assertEqual(self.user.verification_codes.count(), 1)
         first_code = self.user.verification_codes.first()
         self.assertFalse(first_code.is_used)
-        self.assertEqual(len(mail.outbox), 1)
+        # Code an die neue Adresse und Hinweis an die bisherige Adresse.
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ['attempt1@example.com', 'tester@example.com'])
 
         # 2. Versuch unmittelbar danach
         with self.captureOnCommitCallbacks(execute=True):
             resp2 = self.client.post(
                 reverse('profile'),
-                {'update_profile': '1', 'first_name': 'Max', 'last_name': 'Mustermann', 'email': 'attempt2@example.com'},
+                {'update_profile': '1', 'first_name': 'Max', 'last_name': 'Mustermann', 'email': 'attempt2@example.com',
+                 'current_password': 'Password123!'},
                 follow=True,
             )
         self.assertEqual(resp2.status_code, 200)
@@ -640,8 +709,8 @@ class VerificationCodeCooldownAndLimitTests(TestCase):
         self.assertEqual(self.user.verification_codes.count(), 1)
         first_code.refresh_from_db()
         self.assertFalse(first_code.is_used)
-        # Keine zweite Mail verschickt
-        self.assertEqual(len(mail.outbox), 1)
+        # Keine weitere Mail verschickt
+        self.assertEqual(len(mail.outbox), 2)
 
         # Cooldown-Warnung in Messages vorhanden
         messages_list = list(resp2.context['messages'])
@@ -709,7 +778,8 @@ class VerificationCodeCooldownAndLimitTests(TestCase):
         self.client.login(username='cooldown_tester', password='Password123!')
         resp = self.client.post(
             reverse('profile'),
-            {'update_profile': '1', 'first_name': 'Max', 'last_name': 'Mustermann', 'email': 'change6@example.com'},
+            {'update_profile': '1', 'first_name': 'Max', 'last_name': 'Mustermann', 'email': 'change6@example.com',
+                 'current_password': 'Password123!'},
             follow=True,
         )
         messages_list = list(resp.context['messages'])

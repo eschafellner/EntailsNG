@@ -4,7 +4,7 @@ from django import forms
 from django.conf import settings
 from django.urls import reverse
 from django.contrib.auth import get_user_model
-from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, UserCreationForm
 from django.utils import timezone
 from .rate_limits import reserve_rate_limit
 
@@ -148,9 +148,18 @@ class CustomUserCreationForm(UserCreationForm):
                 return
         super().full_clean()
 
+    def _get_validation_exclusions(self):
+        # clean_email prüft die Eindeutigkeit selbst (ohne Groß-/Kleinschreibung, verwaiste
+        # Altkonten ausgenommen); register_user löscht diese unter Sperre, die DB-Constraint sichert ab.
+        exclude = super()._get_validation_exclusions()
+        exclude.add('email')
+        return exclude
+
     def clean_email(self):
+        from .services import stale_unverified_users
         email = self.cleaned_data.get('email', '').strip().lower()
-        if User.objects.filter(email__iexact=email).exists():
+        # Nie bestätigte Altkonten blockieren die Adresse nicht dauerhaft (Security-Audit 2026-11, Fund 6).
+        if User.objects.filter(email__iexact=email).exclude(pk__in=stale_unverified_users().values('pk')).exists():
             raise forms.ValidationError(
                 "Diese E-Mail-Adresse wird bereits von einem anderen Konto verwendet."
             )
@@ -191,6 +200,13 @@ class UserProfileForm(forms.ModelForm):
 
     first_name = real_name_field()
     last_name = real_name_field()
+    # Nur für eine Änderung der E-Mail-Adresse nötig (Security-Audit 2026-11, Fund 3).
+    current_password = forms.CharField(
+        label="Aktuelles Passwort",
+        required=False,
+        strip=False,
+        widget=forms.PasswordInput(attrs={"class": "form-control", "autocomplete": "current-password"}),
+    )
 
     class Meta:
         model = User
@@ -253,6 +269,28 @@ class UserProfileForm(forms.ModelForm):
         birthday = self.cleaned_data.get('birthday')
         return validate_birthday_date(birthday)
 
+    def clean(self):
+        cleaned = super().clean()
+        email = cleaned.get('email')
+        if not (email and self.original_email and email != self.original_email.lower()):
+            return cleaned
+        # Eine kurz übernommene Sitzung darf die Adresse (und damit den Passwort-Reset)
+        # nicht ohne das Passwort umleiten. Fehlversuche zählen wie beim Login.
+        from configuration.translations import get_translation
+        password = cleaned.get('current_password') or ''
+        user = self.instance
+        if user.is_locked():
+            self.add_error('current_password', get_translation(
+                'profile_email_change_locked',
+                'Zu viele Passwortfehlversuche. Bitte versuche es nach Ablauf der Kontosperre erneut.'))
+        elif not password or not user.check_password(password):
+            if password:
+                user.register_failed_login()
+            self.add_error('current_password', get_translation(
+                'profile_email_change_password_required',
+                'Bitte gib zur Änderung der E-Mail-Adresse dein aktuelles Passwort korrekt ein.'))
+        return cleaned
+
     def save(self, commit=True):
         user = super().save(commit=False)
         submitted_email = self.cleaned_data.get('email', '').strip().lower()
@@ -272,6 +310,28 @@ class UserProfileForm(forms.ModelForm):
                 update_fields += ['first_name', 'last_name']
             user.save(update_fields=update_fields)
         return user
+
+
+class ThrottledPasswordChangeForm(PasswordChangeForm):
+    """Passwortänderung mit denselben Fehlversuchsregeln wie Login und Kontolöschung.
+
+    Sonst wäre das Formular für jemanden mit kurzzeitigem Sitzungszugriff ein ungebremstes
+    Passwort-Orakel (Security-Audit 2026-11, Härtung 19).
+    """
+
+    def clean_old_password(self):
+        from configuration.translations import get_translation
+        if self.user.is_locked():
+            raise forms.ValidationError(get_translation(
+                'profile_password_change_locked',
+                'Zu viele Passwortfehlversuche. Bitte versuche es nach Ablauf der Kontosperre erneut.'),
+                code='account_locked')
+        try:
+            return super().clean_old_password()
+        except forms.ValidationError:
+            if self.cleaned_data.get('old_password'):
+                self.user.register_failed_login()
+            raise
 
 
 class CustomAuthenticationForm(AuthenticationForm):
@@ -337,12 +397,16 @@ class CustomPasswordResetForm(forms.Form):
         if token_generator is None:
             token_generator = password_reset_token_generator
 
-        active_users = User.objects.filter(email__iexact=email, is_active=True, is_banned=False, deleted_at__isnull=True)
+        # Konten ohne nutzbares Passwort (vom Admin für Passwort-Login deaktiviert) bleiben es auch
+        # nach einem Reset-Versuch, wie bei Djangos PasswordResetForm (Security-Audit 2026-11, Härtung 23).
+        active_users = [user for user in User.objects.filter(
+            email__iexact=email, is_active=True, is_banned=False, deleted_at__isnull=True,
+        ) if user.has_usable_password()]
         # F-016: Das Limit pro Adresse zählt nur, wenn wirklich eine Reset-Mail entsteht, und ist so
         # bemessen, dass fremde Anfragen die Selbsthilfe eines ausgesperrten Gasts nicht schnell
         # erschöpfen (ältere Links bleiben bis PASSWORD_RESET_TIMEOUT gültig). Die Antwort ist für
         # alle Adressen gleich.
-        if active_users.exists():
+        if active_users:
             email_key = f"rate_limit_pwd_reset_email_{email}"
             if not reserve_rate_limit(email_key, limit=5, timeout=3600):
                 logger.warning("Password reset E-Mail-Rate-Limit erreicht")

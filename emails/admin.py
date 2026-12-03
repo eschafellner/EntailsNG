@@ -16,7 +16,7 @@ from django.views.decorators.csrf import csrf_protect
 
 from configuration.translations import get_translation as tr
 from .dns_checker import check_domain_dns_health
-from .models import EmailTemplate, GeneralEmailSettings, OutgoingEmail
+from .models import SENSITIVE_TEMPLATE_KEYS, EmailTemplate, GeneralEmailSettings, OutgoingEmail
 from .services import send_test_email
 
 
@@ -253,15 +253,25 @@ class GeneralEmailSettingsAdmin(admin.ModelAdmin):
         return render(request, 'emails/admin_send_test_email.html', context)
 
 
+def _editable_templates(request, queryset):
+    """Vorlagen mit Zugangsgeheimnissen ändern nur Superuser; übrige Treffer meldet die Aktion."""
+    if request.user.is_superuser:
+        return queryset
+    skipped = queryset.filter(key__in=SENSITIVE_TEMPLATE_KEYS).count()
+    if skipped:
+        messages.warning(request, f"{skipped} geschützte Vorlage(n) übersprungen: nur Superuser dürfen sie ändern.")
+    return queryset.exclude(key__in=SENSITIVE_TEMPLATE_KEYS)
+
+
 @admin.action(permissions=['change'], description="Ausgewählte Vorlagen aktivieren")
 def activate_templates(modeladmin, request, queryset):
-    updated = queryset.update(is_active=True)
+    updated = _editable_templates(request, queryset).update(is_active=True)
     messages.success(request, f"{updated} Template(s) erfolgreich aktiviert.")
 
 
 @admin.action(permissions=['change'], description="Ausgewählte Vorlagen deaktivieren")
 def deactivate_templates(modeladmin, request, queryset):
-    updated = queryset.update(is_active=False)
+    updated = _editable_templates(request, queryset).update(is_active=False)
     messages.warning(request, f"{updated} Template(s) deaktiviert.")
 
 
@@ -289,6 +299,31 @@ class EmailTemplateAdmin(admin.ModelAdmin):
         ),
     )
     readonly_fields = ('key', 'placeholder_info')
+
+    # Vorlagen mit Zugangsgeheimnissen (Reset-Link, Bestätigungscode) könnten sonst von
+    # delegierten Redakteuren so umgebaut werden, dass das Geheimnis abfließt.
+    def _protected(self, request, obj):
+        return obj is not None and obj.is_sensitive and not request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        return not self._protected(request, obj) and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not self._protected(request, obj) and super().has_delete_permission(request, obj)
+
+    def get_changelist_form(self, request, **kwargs):
+        form = super().get_changelist_form(request, **kwargs)
+        if request.user.is_superuser:
+            return form
+
+        class ProtectedRowsForm(form):
+            def __init__(self, *args, **inner):
+                super().__init__(*args, **inner)
+                if self.instance.pk and self.instance.is_sensitive:
+                    for field in self.fields.values():
+                        field.disabled = True
+
+        return ProtectedRowsForm
 
 
 @admin.action(permissions=['change'], description="Ausgewählte E-Mails erneut zur Warteschlange hinzufügen")
@@ -330,10 +365,10 @@ def process_outgoing_emails_now(modeladmin, request, queryset):
 class OutgoingEmailAdmin(admin.ModelAdmin):
     list_display = (
         'id', 'status_badge', 'template_key', 'recipient_email',
-        'subject', 'attempts_display', 'scheduled_at', 'sent_at', 'created_at'
+        'subject_display', 'attempts_display', 'scheduled_at', 'sent_at', 'created_at'
     )
     list_filter = ('status', 'template_key', 'created_at')
-    search_fields = ('recipient_email', 'subject', 'last_error', 'template_key', 'worker_id')
+    search_fields = ('recipient_email', 'last_error', 'template_key', 'worker_id')
     readonly_fields = (
         'created_at', 'sent_at', 'status', 'attempts',
         'reply_to_email', 'submitted_by', 'contact_submission_id', 'contact_ip_hash',
@@ -456,8 +491,24 @@ class OutgoingEmailAdmin(admin.ModelAdmin):
         fieldsets = super().get_fieldsets(request, obj)
         if obj is None or not obj.has_sensitive_content:
             return fieldsets
-        hidden = {'fields': ('subject',), 'description': tr('admin_outgoing_email_sensitive_hidden')}
+        # Auch der Betreff kann ein Geheimnis tragen (z. B. den Bestätigungscode).
+        hidden = {'fields': (), 'description': tr('admin_outgoing_email_sensitive_hidden')}
         return [(name, hidden if name == 'Inhalt' else options) for name, options in fieldsets]
+
+    def get_search_results(self, request, queryset, search_term):
+        results, may_have_duplicates = super().get_search_results(request, queryset, search_term)
+        terms = search_term.split()
+        if terms:
+            # Betreffe geheimnistragender Mails sind nicht durchsuchbar (sonst Suche als Orakel).
+            by_subject = queryset.exclude(template_key__in=SENSITIVE_TEMPLATE_KEYS)
+            for term in terms:
+                by_subject = by_subject.filter(subject__icontains=term)
+            results = results | by_subject
+        return results, may_have_duplicates
+
+    @admin.display(description="Betreff")
+    def subject_display(self, obj):
+        return tr('admin_outgoing_email_subject_hidden') if obj.has_sensitive_content else obj.subject
 
     def has_add_permission(self, request):
         return False

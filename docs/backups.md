@@ -61,8 +61,18 @@ von Nginx nicht ausgeliefert. Öffentliche und private Medien bleiben in ihren
 jeweiligen Volumes. Kein dauerhafter Backup-Zustand liegt in der Datenbank,
 die wiederhergestellt wird.
 
-Nginx erlaubt auf `/admin/backups/` Uploads bis 1024 MB. Andere Upload-Routen
-behalten ihre bisherigen Grenzen. Vorgeschaltete Proxies können niedrigere
+Nginx erlaubt nur auf der exakten Upload-Route `/admin/backups/` Uploads bis
+1024 MB, und das nur für eine aktive Superuser-Sitzung: Vor dem Lesen des Bodys
+fragt nginx per `auth_request` `/admin/backups/upload-auth/`; ohne Superuser-
+Sitzung verwirft nginx den Upload ungelesen mit 403. Alle übrigen Routen unter
+`/admin/backups/` (Fortschritt, Aufträge, Wiederherstellen, Löschen) und alle
+anderen Upload-Routen behalten das allgemeine Limit von 25 MB. Unabhängig von
+nginx lehnt Django Multipart-Bodies über `REQUEST_BODY_MAX_BYTES` (25 MiB) ab,
+bevor sie zwischengespeichert werden; nur der Backup-Upload eines aktiven
+Superusers darf bis `BACKUP_MAX_UPLOAD_BYTES` groß sein
+(`backups/upload_limits.py`, Security-Audit 2026-11). Wer nginx nicht aus diesem
+Repository verwendet, übernimmt beide Locations samt
+`location = /_backup_upload_auth` aus `nginx/templates/default.conf.template`. Vorgeschaltete Proxies können niedrigere
 Grenzen haben; große Sicherungen lassen sich dann über die CLI vorbereiten.
 Der zusätzliche Worker startet nur mit dem Compose-Profil `backups`.
 

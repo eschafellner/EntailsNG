@@ -35,6 +35,8 @@ class KnowledgeSanitizer(SafeHTMLSanitizer):
 def sanitize_content(content):
     sanitizer = KnowledgeSanitizer()
     sanitizer.feed(content or '')
+    # Ohne close() gingen unvollständiges Markup oder Text am Ende verloren (Audit 2026-11, Härtung 48).
+    sanitizer.close()
     return sanitizer.get_clean_html()
 
 

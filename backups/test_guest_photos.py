@@ -28,7 +28,9 @@ class GuestPhotoBackupExclusionTests(PrivateStorageMixin, TransactionTestCase):
 
     def test_excluded_names_match_the_guest_photo_model(self):
         self.assertEqual(archive.EXCLUDED_MEDIA_DIRS, (f'private_media/{GUEST_PHOTO_DIR}',))
-        self.assertEqual(archive.EXCLUDED_TABLE_DATA, (GuestPhoto._meta.db_table,))
+        self.assertIn(GuestPhoto._meta.db_table, archive.EXCLUDED_TABLE_DATA)
+        self.assertIn('django_session', archive.EXCLUDED_TABLE_DATA)
+        self.assertIn('users_emailverificationcode', archive.EXCLUDED_TABLE_DATA)
 
     def test_media_files_skip_guest_photos(self):
         self.assertEqual(sorted(archive.media_files()), ['private_media/wiki/manual.pdf'])
