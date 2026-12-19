@@ -7,7 +7,7 @@ from django.contrib.admin.models import DELETION, LogEntry
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core import signing
-from django.db import close_old_connections, transaction
+from django.db import close_old_connections, connection, transaction
 from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -238,7 +238,8 @@ class OutgoingEmailCleanupLockTests(CleanupFixtures, TransactionTestCase):
                     if not release.wait(timeout=10):
                         raise TimeoutError('Worker lock not released')
             finally:
-                close_old_connections()
+                # CONN_MAX_AGE hält sie sonst offen und blockiert das Löschen der Testdatenbank.
+                connection.close()
 
         with ThreadPoolExecutor(max_workers=1) as executor:
             worker = executor.submit(hold_worker_lock)
