@@ -13,13 +13,13 @@ ROOT = Path(__file__).resolve().parent.parent
 def inventory():
     import django
 
-    # requirements.txt ist ein pip-compile-Lockfile: "django==6.0.9 \\" mit folgenden --hash-Zeilen.
+    # requirements.txt ist ein pip-compile-Lockfile: "django==6.0.11 \\" mit folgenden --hash-Zeilen.
     match = re.search(r'^django==([0-9.]+)\s*\\?\s*$', (ROOT / 'requirements.txt').read_text(), re.MULTILINE | re.IGNORECASE)
     if not match:
         raise RuntimeError('An exact Django pin is required in requirements.txt.')
     expected = match.group(1)
-    if django.get_version() != expected or django.VERSION[:2] != (6, 0) or django.VERSION[:3] < (6, 0, 9):
-        raise RuntimeError(f'Django security baseline mismatch: expected {expected} (6.0.9+), got {django.get_version()}.')
+    if django.get_version() != expected or django.VERSION[:2] != (6, 0) or django.VERSION[:3] < (6, 0, 11):
+        raise RuntimeError(f'Django security baseline mismatch: expected {expected} (6.0.11+), got {django.get_version()}.')
     # Some platforms expose the same site-packages through lib and lib64.
     installed = {}
     for dist in metadata.distributions():
