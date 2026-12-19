@@ -234,10 +234,18 @@ CLI_COMMANDS_FALLBACK = {'test', 'makemigrations', 'showmigrations', 'migrate', 
 is_cli_fallback = IS_TESTING or MANAGEMENT_COMMAND in CLI_COMMANDS_FALLBACK
 
 if REDIS_URL and not IS_TESTING:
+    from config.redis_connection import FailFastConnection
     CACHES = {
         'default': {
             'BACKEND': 'django.core.cache.backends.redis.RedisCache',
             'LOCATION': REDIS_URL,
+            # Ohne Limits wartet jeder Cachezugriff bei einem Redis-Ausfall unbegrenzt und
+            # blockiert alle Webworker (Go-Live-Test 12/2026).
+            'OPTIONS': {
+                'connection_class': FailFastConnection,
+                'socket_connect_timeout': 1,
+                'socket_timeout': 1,
+            },
         }
     }
 else:

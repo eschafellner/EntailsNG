@@ -17,6 +17,7 @@ from django.core.management import call_command
 from django.http import HttpResponse
 from django.test import Client, RequestFactory, SimpleTestCase, TransactionTestCase, override_settings
 from django.urls import reverse
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from . import archive, database, services, storage
 from .errors import BackupError
@@ -166,6 +167,19 @@ class LockAndMaintenanceTests(PrivateStorageMixin, SimpleTestCase):
             RequestFactory().get('/api/health/'))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(json.loads(response.content)['status'], 'maintenance')
+
+    def test_redis_outage_after_restore_serves_pages_and_clears_cache_later(self):
+        storage.atomic_json(storage.root() / 'generation.json', {'generation': storage.new_id()})
+        middleware = BackupMaintenanceMiddleware(lambda request: HttpResponse('ok'))
+        backend = mock.Mock()
+        backend.clear.side_effect = [RedisConnectionError('offline'), None]
+        with mock.patch('backups.middleware.caches.all', return_value=[backend]), \
+                mock.patch('backups.middleware.connections.close_all'):
+            with self.assertLogs('backups.middleware', 'WARNING'):
+                self.assertEqual(middleware(RequestFactory().get('/')).status_code, 200)
+            for _ in range(2):
+                self.assertEqual(middleware(RequestFactory().get('/')).status_code, 200)
+        self.assertEqual(backend.clear.call_count, 2)  # Nachgeholt, danach nicht erneut.
 
     def test_unconfigured_feature_does_not_create_files_for_normal_requests(self):
         with override_settings(BACKUP_ENCRYPTION_KEY='', BACKUP_ROOT=self.base / 'absent'):
