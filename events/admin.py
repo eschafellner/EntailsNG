@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib import admin, messages
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.template.response import TemplateResponse
 from django.utils import timezone
@@ -293,6 +294,10 @@ class EventRegistrationAdminForm(forms.ModelForm):
         model = EventRegistration
         fields = '__all__'
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.instance.created_by_staff = True
+
     def clean(self):
         data = super().clean()
         event = data.get('event')
@@ -334,8 +339,10 @@ class EventRegistrationAdmin(admin.ModelAdmin):
                 if previous:
                     EventRegistration.objects.select_for_update().get(pk=previous.pk)
                 return super().changeform_view(request, object_id, form_url, extra_context)
-        except EventFullError as exc:
-            self.message_user(request, str(exc), level=messages.ERROR)
+        except (EventFullError, ValidationError) as exc:
+            # ValidationError: PaymentService lehnt ab, z. B. bei einem gelöschten Account.
+            text = ' '.join(exc.messages) if isinstance(exc, ValidationError) else str(exc)
+            self.message_user(request, text, level=messages.ERROR)
             return redirect(request.path)
 
     def get_readonly_fields(self, request, obj=None):
@@ -516,6 +523,9 @@ class EventRegistrationAdmin(admin.ModelAdmin):
                 except EventFullError as e:
                     skipped_count += 1
                     self.message_user(request, str(e), level=messages.ERROR)
+                except ValidationError as e:
+                    skipped_count += 1
+                    self.message_user(request, f"{reg.short_code}: {' '.join(e.messages)}", level=messages.ERROR)
         if success_count > 0:
             self.message_user(
                 request,
