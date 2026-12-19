@@ -571,6 +571,59 @@ class NativeRoundTripTests(PrivateStorageMixin, TransactionTestCase):
         self.assertEqual(job['state'], 'failed')
         self.assertEqual(job['error'], 'backup_err_references')
 
+    def damage_live_state(self):
+        (Path(settings.MEDIA_ROOT) / 'game_logos/saved.png').unlink()
+        (Path(settings.PRIVATE_MEDIA_ROOT) / 'wiki/manual.pdf').unlink()
+        with database.adapter().connect() as native:
+            native.execute("UPDATE tournaments_game SET name = 'Damaged Game'")
+            native.execute("UPDATE users_user SET password = '!unusable'")
+            native.commit()
+
+    def test_damaged_live_state_does_not_block_restore(self):
+        value = self.create_backup()
+        self.damage_live_state()
+        self.assertEqual(self.process('prepare', value)['state'], 'completed')
+        job = self.process('restore', value)
+        self.assertEqual(job['state'], 'completed', job.get('error'))
+        self.assertEqual(self.read_game(), 'Saved Game')
+        self.assertEqual((Path(settings.MEDIA_ROOT) / 'game_logos/saved.png').read_bytes(), b'public-original')
+        self.assertEqual((Path(settings.PRIVATE_MEDIA_ROOT) / 'wiki/manual.pdf').read_bytes(), b'private-original')
+        safety = storage.load('records', job['safety_id'])
+        self.assertIn('bereits fehlende Mediendateien: 2', safety['description'])
+        self.assertEqual(safety['manifest']['missing_files'],
+                         ['media/game_logos/saved.png', 'private_media/wiki/manual.pdf'])
+
+    def test_safety_backup_with_known_missing_files_can_be_restored(self):
+        value = self.create_backup()
+        self.mutate()
+        (Path(settings.MEDIA_ROOT) / 'game_logos/saved.png').unlink()
+        self.process('prepare', value)
+        safety_id = self.process('restore', value)['safety_id']
+        self.assertEqual(self.read_game(), 'Saved Game')
+        self.assertEqual(self.process('prepare', safety_id)['state'], 'completed')
+        job = self.process('restore', safety_id)
+        self.assertEqual(job['state'], 'completed', job.get('error'))
+        self.assertEqual(self.read_game(), 'Changed Game')
+        self.assertFalse((Path(settings.MEDIA_ROOT) / 'game_logos/saved.png').exists())
+        self.assertEqual((Path(settings.PRIVATE_MEDIA_ROOT) / 'wiki/manual.pdf').read_bytes(), b'changed-private')
+
+    def test_failed_restore_returns_to_damaged_state_without_manual_recovery(self):
+        value = self.create_backup()
+        self.damage_live_state()
+        self.process('prepare', value)
+        original = services.replace_media
+        calls = []
+        def fail_once(snapshot):
+            calls.append(snapshot)
+            if len(calls) == 1:
+                raise OSError('simulated media failure')
+            return original(snapshot)
+        with mock.patch('backups.services.replace_media', side_effect=fail_once):
+            job = self.process('restore', value)
+        self.assertEqual(job['state'], 'failed')
+        self.assertEqual(self.read_game(), 'Damaged Game')
+        self.assertFalse((storage.root() / 'maintenance.json').exists())
+
     def test_pruning_keeps_latest_regular_backups_and_safety_backups(self):
         with override_settings(BACKUP_KEEP_COUNT=1):
             first = self.create_backup()

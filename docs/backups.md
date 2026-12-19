@@ -116,6 +116,9 @@ Sperre koordiniert Webanfragen und die vorhandene E-Mail-Verarbeitung.
 5. **Übernehmen:** Der Worker erstellt zuerst eine vollständige Sicherung des
    aktuellen Zustands. Anschließend werden Datenbank und Dateien im Wartungsmodus
    ersetzt und geprüft. Bei Fehlern wird der vorherige Zustand zurückgesetzt.
+   Fehlen im aktuellen Zustand bereits Mediendateien oder ein Administratorzugang,
+   verhindert das die Wiederherstellung nicht. Die Beschreibung dieser Sicherung nennt
+   dann die Zahl der fehlenden Dateien. Reguläre Backups brechen in diesem Fall ab.
 
 Ein vollständiges Restore ersetzt den aktuellen Datenbestand einschließlich
 späterer Änderungen. Auch inzwischen gelöschte Benutzer können durch einen alten
