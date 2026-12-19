@@ -1,4 +1,5 @@
 import logging
+import math
 from datetime import timedelta
 from django import forms
 from django.conf import settings
@@ -349,9 +350,10 @@ class CustomAuthenticationForm(AuthenticationForm):
             return super().clean()
         except forms.ValidationError:
             if getattr(self.request, 'ip_rate_limited', False):
+                minutes = math.ceil(settings.LOGIN_RATE_LIMIT_WINDOW_SECONDS / 60)
                 raise forms.ValidationError(
                     "Zu viele fehlgeschlagene Anmeldeversuche von deiner IP-Adresse. "
-                    "Bitte warte 5 Minuten, bevor du es erneut versuchst."
+                    f"Bitte warte {minutes} {'Minute' if minutes == 1 else 'Minuten'}, bevor du es erneut versuchst."
                 )
             if getattr(self.request, 'account_locked', False):
                 raise forms.ValidationError(

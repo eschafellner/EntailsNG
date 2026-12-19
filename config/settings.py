@@ -341,6 +341,13 @@ REGISTRATION_RATE_LIMIT_WINDOW_SECONDS = int(os.environ.get('REGISTRATION_RATE_L
 if REGISTRATION_RATE_LIMIT_PER_IP < 0 or REGISTRATION_RATE_LIMIT_WINDOW_SECONDS < 1:
     raise ImproperlyConfigured(
         'REGISTRATION_RATE_LIMIT_PER_IP muss >= 0 und REGISTRATION_RATE_LIMIT_WINDOW_SECONDS >= 1 sein.')
+# Fehlgeschlagene Logins je Client-IP im Zeitfenster; danach sind alle Logins dieser IP gesperrt,
+# auch mit richtigem Passwort. 0 = kein Limit. Die Kontosperre nach 5 Fehlversuchen gilt immer.
+LOGIN_RATE_LIMIT_PER_IP = int(os.environ.get('LOGIN_RATE_LIMIT_PER_IP', 25))
+LOGIN_RATE_LIMIT_WINDOW_SECONDS = int(os.environ.get('LOGIN_RATE_LIMIT_WINDOW_SECONDS', 300))
+if LOGIN_RATE_LIMIT_PER_IP < 0 or LOGIN_RATE_LIMIT_WINDOW_SECONDS < 1:
+    raise ImproperlyConfigured(
+        'LOGIN_RATE_LIMIT_PER_IP muss >= 0 und LOGIN_RATE_LIMIT_WINDOW_SECONDS >= 1 sein.')
 # Bewusst gesetzt (= Django-Standard): Formularfelder ohne Dateien bis 2,5 MiB im Speicher,
 # Dateien ab 2,5 MiB als temporäre Datei.
 DATA_UPLOAD_MAX_MEMORY_SIZE = 2_621_440
