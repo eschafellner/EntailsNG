@@ -63,10 +63,12 @@ _get_client_ip = get_client_ip
 
 
 def _is_ip_rate_limited(ip_address):
+    if not settings.LOGIN_RATE_LIMIT_PER_IP:
+        return False
     cache_key = f"ip_failed_logins_{ip_address}"
     try:
         attempts = cache.get(cache_key, 0)
-        return (attempts or 0) >= 25
+        return (attempts or 0) >= settings.LOGIN_RATE_LIMIT_PER_IP
     except Exception as e:
         logger.warning(
             "IP-Rate-Limit Cache-Prüfung fehlgeschlagen für IP '%s': %s. Fail-Open aktiv.",
@@ -77,14 +79,15 @@ def _is_ip_rate_limited(ip_address):
 
 def _record_ip_failed_attempt(ip_address):
     cache_key = f"ip_failed_logins_{ip_address}"
+    window = settings.LOGIN_RATE_LIMIT_WINDOW_SECONDS
     try:
         # Atomare Inkrementierung (verhindert Race Conditions bei parallelen Login-Requests)
-        if cache.add(cache_key, 1, timeout=300):
+        if cache.add(cache_key, 1, timeout=window):
             return 1
         return cache.incr(cache_key)
     except (ValueError, TypeError):
         try:
-            cache.set(cache_key, 1, timeout=300)
+            cache.set(cache_key, 1, timeout=window)
             return 1
         except Exception:
             return 1
@@ -99,8 +102,8 @@ def _record_ip_failed_attempt(ip_address):
 class EmailOrUsernameBackend(ModelBackend):
     """
     Authentifizierungs-Backend, das die Anmeldung sowohl per Benutzername
-    als auch per E-Mail-Adresse erlaubt, IP-Rate-Limiting (25 Versuche/5min)
-    durchführt und die 15-Minuten-Account-Sperre nach 5 Fehlversuchen verwaltet.
+    als auch per E-Mail-Adresse erlaubt, IP-Rate-Limiting (LOGIN_RATE_LIMIT_*,
+    Standard 25 Fehlversuche in 5 Minuten) durchführt und die 15-Minuten-Account-Sperre nach 5 Fehlversuchen verwaltet.
     """
 
     def user_can_authenticate(self, user):
@@ -112,7 +115,7 @@ class EmailOrUsernameBackend(ModelBackend):
 
         client_ip = _get_client_ip(request)
 
-        # 1. IP-basiertes Rate-Limiting prüfen (25 Versuche pro 5 Minuten pro IP)
+        # 1. IP-basiertes Rate-Limiting prüfen (LOGIN_RATE_LIMIT_PER_IP)
         if _is_ip_rate_limited(client_ip):
             if request:
                 setattr(request, 'ip_rate_limited', True)

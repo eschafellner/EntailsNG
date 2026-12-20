@@ -207,9 +207,9 @@ cryptography==50.0.1 \
     --hash=sha256:fd3718b960d0b5dd213cdf03f3bcb7000e69dda0de8b956061947ff6bcff5558 \
     --hash=sha256:ff838d62ec1bfce4f9ba7fa16f4a7b554cd8d0c299e6be37502161a660c84eef
     # via -r requirements.in
-django==6.0.9 \
-    --hash=sha256:5c6473d05bbea9c43359cc36701b5deec3c925f5311963786e1346544c1a68c0 \
-    --hash=sha256:8ce037c971f421cfb47d38c097ca233a8f6dd42d9e9501a37e02dd7d08c5cb3f
+django==6.0.11 \
+    --hash=sha256:409d1ecf060c390f3538f782bfdd89c459152f477b530eb0285d1e73d17561ed \
+    --hash=sha256:54959d52de552eca94266c7d1ca5eff780245457432b0e8c4b26d43637bbc04e
     # via
     #   -r requirements.in
     #   django-tinymce

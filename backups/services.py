@@ -141,16 +141,28 @@ def assert_current_migrations():
         raise BackupError('backup_err_compatible')
 
 
-def capture(snapshot, db):
+def missing_files(references, snapshot):
+    return [name for name in references if not snapshot.joinpath(*archive.safe_name(name).parts).is_file()]
+
+
+def capture(snapshot, db, *, safety=False):
+    """Nimmt den Live-Stand auf.
+
+    ``safety=True`` (Sicherung vor einer Wiederherstellung) akzeptiert auch einen beschädigten
+    Stand: Fehlende Mediendateien oder ein fehlender Adminzugang sind oft gerade der Grund für
+    die Wiederherstellung. Fehlende Dateien stehen dann im Manifest.
+    """
     snapshot.mkdir(mode=0o700, parents=True, exist_ok=False)
     major = db.preflight()
     assert_current_migrations()
-    inspection = db.capture(snapshot)
+    inspection = db.capture(snapshot, require_admin=not safety)
     archive.copy_media(snapshot)
-    for name in inspection['references']:
-        if not snapshot.joinpath(*archive.safe_name(name).parts).is_file():
+    missing = missing_files(inspection['references'], snapshot)
+    if missing:
+        logger.warning('%s referenced media files are missing, e.g. %s', len(missing), ', '.join(missing[:5]))
+        if not safety:
             raise BackupError('backup_err_references')
-    return {'format_version': archive.FORMAT_VERSION, 'created_at': storage.timestamp(),
+    return {**({'missing_files': missing} if missing else {}), 'format_version': archive.FORMAT_VERSION, 'created_at': storage.timestamp(),
             'database_engine': db.engine, 'database_major': major, 'database_file': db.filename,
             'software_fingerprint': database.software_fingerprint(), 'migrations': inspection['migrations']}
 
@@ -180,7 +192,7 @@ def validate_manifest(manifest, snapshot, db):
             manifest.get('software_fingerprint') != database.software_fingerprint()):
         raise BackupError('backup_err_compatible')
     assert_current_migrations()
-    current = db.verify_live(verify_secrets=False)
+    current = db.verify_live(verify_secrets=False, require_admin=False)
     if manifest.get('migrations') != current['migrations']:
         raise BackupError('backup_err_compatible')
     if not snapshot.joinpath(*archive.safe_name(db.filename).parts).is_file():
@@ -191,9 +203,8 @@ def validate_stage(manifest, snapshot, db, stage):
     inspection = db.inspect(stage['candidate'])
     if inspection['migrations'] != manifest.get('migrations'):
         raise BackupError('backup_err_compatible')
-    for name in inspection['references']:
-        if not snapshot.joinpath(*archive.safe_name(name).parts).is_file():
-            raise BackupError('backup_err_references')
+    if set(missing_files(inspection['references'], snapshot)) - set(manifest.get('missing_files', ())):
+        raise BackupError('backup_err_references')
 
 
 def replace_media(snapshot):
@@ -239,7 +250,7 @@ def verify_restored(manifest, db):
     live = db.verify_live()
     if live['migrations'] != manifest['migrations']:
         raise BackupError('backup_err_compatible')
-    for name in live['references']:
+    for name in set(live['references']) - set(manifest.get('missing_files', ())):
         prefix, relative = name.split('/', 1)
         directory = settings.MEDIA_ROOT if prefix == 'media' else settings.PRIVATE_MEDIA_ROOT
         if not (Path(directory) / relative).is_file():
@@ -319,8 +330,13 @@ def restore_job(job, work, db):
                 storage.require_space(directory, required * 2)
             update_job(job, stage='safety')
             safety = work / 'safety'
-            safety_manifest = capture(safety, db)
-            safety_record = publish(safety, safety_manifest, description=job.get('texts', {}).get('backup_stage_safety', ''), protected=True)
+            safety_manifest = capture(safety, db, safety=True)
+            texts = job.get('texts', {})
+            description = texts.get('backup_stage_safety', '')
+            if missing := len(safety_manifest.get('missing_files', ())):
+                note = texts.get('backup_safety_incomplete', '').replace('{count}', str(missing))
+                description = f'{description} ({note})'
+            safety_record = publish(safety, safety_manifest, description=description, protected=True)
             update_job(job, safety_id=safety_record['id'])
             journal = {'job_id': job['id'], 'stage': stage, 'phase': 'prepared',
                        'mail_was_paused': (storage.root() / 'mail-paused.json').exists()}
@@ -369,7 +385,7 @@ def purge_guest_photos_after_restore():
 def rollback(job, work, db, journal):
     db.rollback(journal['stage'], work / 'safety')
     replace_media(work / 'safety')
-    db.verify_live(verify_secrets=False)
+    db.verify_live(verify_secrets=False, require_admin=False)
     refresh_runtime()
     if not journal.get('mail_was_paused'):
         (storage.root() / 'mail-paused.json').unlink(missing_ok=True)

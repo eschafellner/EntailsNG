@@ -234,10 +234,18 @@ CLI_COMMANDS_FALLBACK = {'test', 'makemigrations', 'showmigrations', 'migrate', 
 is_cli_fallback = IS_TESTING or MANAGEMENT_COMMAND in CLI_COMMANDS_FALLBACK
 
 if REDIS_URL and not IS_TESTING:
+    from config.redis_connection import FailFastConnection
     CACHES = {
         'default': {
             'BACKEND': 'django.core.cache.backends.redis.RedisCache',
             'LOCATION': REDIS_URL,
+            # Ohne Limits wartet jeder Cachezugriff bei einem Redis-Ausfall unbegrenzt und
+            # blockiert alle Webworker (Go-Live-Test 12/2026).
+            'OPTIONS': {
+                'connection_class': FailFastConnection,
+                'socket_connect_timeout': 1,
+                'socket_timeout': 1,
+            },
         }
     }
 else:
@@ -341,6 +349,13 @@ REGISTRATION_RATE_LIMIT_WINDOW_SECONDS = int(os.environ.get('REGISTRATION_RATE_L
 if REGISTRATION_RATE_LIMIT_PER_IP < 0 or REGISTRATION_RATE_LIMIT_WINDOW_SECONDS < 1:
     raise ImproperlyConfigured(
         'REGISTRATION_RATE_LIMIT_PER_IP muss >= 0 und REGISTRATION_RATE_LIMIT_WINDOW_SECONDS >= 1 sein.')
+# Fehlgeschlagene Logins je Client-IP im Zeitfenster; danach sind alle Logins dieser IP gesperrt,
+# auch mit richtigem Passwort. 0 = kein Limit. Die Kontosperre nach 5 Fehlversuchen gilt immer.
+LOGIN_RATE_LIMIT_PER_IP = int(os.environ.get('LOGIN_RATE_LIMIT_PER_IP', 25))
+LOGIN_RATE_LIMIT_WINDOW_SECONDS = int(os.environ.get('LOGIN_RATE_LIMIT_WINDOW_SECONDS', 300))
+if LOGIN_RATE_LIMIT_PER_IP < 0 or LOGIN_RATE_LIMIT_WINDOW_SECONDS < 1:
+    raise ImproperlyConfigured(
+        'LOGIN_RATE_LIMIT_PER_IP muss >= 0 und LOGIN_RATE_LIMIT_WINDOW_SECONDS >= 1 sein.')
 # Bewusst gesetzt (= Django-Standard): Formularfelder ohne Dateien bis 2,5 MiB im Speicher,
 # Dateien ab 2,5 MiB als temporäre Datei.
 DATA_UPLOAD_MAX_MEMORY_SIZE = 2_621_440

@@ -17,6 +17,7 @@ from django.core.management import call_command
 from django.http import HttpResponse
 from django.test import Client, RequestFactory, SimpleTestCase, TransactionTestCase, override_settings
 from django.urls import reverse
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from . import archive, database, services, storage
 from .errors import BackupError
@@ -166,6 +167,19 @@ class LockAndMaintenanceTests(PrivateStorageMixin, SimpleTestCase):
             RequestFactory().get('/api/health/'))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(json.loads(response.content)['status'], 'maintenance')
+
+    def test_redis_outage_after_restore_serves_pages_and_clears_cache_later(self):
+        storage.atomic_json(storage.root() / 'generation.json', {'generation': storage.new_id()})
+        middleware = BackupMaintenanceMiddleware(lambda request: HttpResponse('ok'))
+        backend = mock.Mock()
+        backend.clear.side_effect = [RedisConnectionError('offline'), None]
+        with mock.patch('backups.middleware.caches.all', return_value=[backend]), \
+                mock.patch('backups.middleware.connections.close_all'):
+            with self.assertLogs('backups.middleware', 'WARNING'):
+                self.assertEqual(middleware(RequestFactory().get('/')).status_code, 200)
+            for _ in range(2):
+                self.assertEqual(middleware(RequestFactory().get('/')).status_code, 200)
+        self.assertEqual(backend.clear.call_count, 2)  # Nachgeholt, danach nicht erneut.
 
     def test_unconfigured_feature_does_not_create_files_for_normal_requests(self):
         with override_settings(BACKUP_ENCRYPTION_KEY='', BACKUP_ROOT=self.base / 'absent'):
@@ -570,6 +584,59 @@ class NativeRoundTripTests(PrivateStorageMixin, TransactionTestCase):
         job = self.process('create')
         self.assertEqual(job['state'], 'failed')
         self.assertEqual(job['error'], 'backup_err_references')
+
+    def damage_live_state(self):
+        (Path(settings.MEDIA_ROOT) / 'game_logos/saved.png').unlink()
+        (Path(settings.PRIVATE_MEDIA_ROOT) / 'wiki/manual.pdf').unlink()
+        with database.adapter().connect() as native:
+            native.execute("UPDATE tournaments_game SET name = 'Damaged Game'")
+            native.execute("UPDATE users_user SET password = '!unusable'")
+            native.commit()
+
+    def test_damaged_live_state_does_not_block_restore(self):
+        value = self.create_backup()
+        self.damage_live_state()
+        self.assertEqual(self.process('prepare', value)['state'], 'completed')
+        job = self.process('restore', value)
+        self.assertEqual(job['state'], 'completed', job.get('error'))
+        self.assertEqual(self.read_game(), 'Saved Game')
+        self.assertEqual((Path(settings.MEDIA_ROOT) / 'game_logos/saved.png').read_bytes(), b'public-original')
+        self.assertEqual((Path(settings.PRIVATE_MEDIA_ROOT) / 'wiki/manual.pdf').read_bytes(), b'private-original')
+        safety = storage.load('records', job['safety_id'])
+        self.assertIn('bereits fehlende Mediendateien: 2', safety['description'])
+        self.assertEqual(safety['manifest']['missing_files'],
+                         ['media/game_logos/saved.png', 'private_media/wiki/manual.pdf'])
+
+    def test_safety_backup_with_known_missing_files_can_be_restored(self):
+        value = self.create_backup()
+        self.mutate()
+        (Path(settings.MEDIA_ROOT) / 'game_logos/saved.png').unlink()
+        self.process('prepare', value)
+        safety_id = self.process('restore', value)['safety_id']
+        self.assertEqual(self.read_game(), 'Saved Game')
+        self.assertEqual(self.process('prepare', safety_id)['state'], 'completed')
+        job = self.process('restore', safety_id)
+        self.assertEqual(job['state'], 'completed', job.get('error'))
+        self.assertEqual(self.read_game(), 'Changed Game')
+        self.assertFalse((Path(settings.MEDIA_ROOT) / 'game_logos/saved.png').exists())
+        self.assertEqual((Path(settings.PRIVATE_MEDIA_ROOT) / 'wiki/manual.pdf').read_bytes(), b'changed-private')
+
+    def test_failed_restore_returns_to_damaged_state_without_manual_recovery(self):
+        value = self.create_backup()
+        self.damage_live_state()
+        self.process('prepare', value)
+        original = services.replace_media
+        calls = []
+        def fail_once(snapshot):
+            calls.append(snapshot)
+            if len(calls) == 1:
+                raise OSError('simulated media failure')
+            return original(snapshot)
+        with mock.patch('backups.services.replace_media', side_effect=fail_once):
+            job = self.process('restore', value)
+        self.assertEqual(job['state'], 'failed')
+        self.assertEqual(self.read_game(), 'Damaged Game')
+        self.assertFalse((storage.root() / 'maintenance.json').exists())
 
     def test_pruning_keeps_latest_regular_backups_and_safety_backups(self):
         with override_settings(BACKUP_KEEP_COUNT=1):

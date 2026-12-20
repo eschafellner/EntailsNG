@@ -44,13 +44,13 @@ def quoted(name):
     return '"' + name.replace('"', '""') + '"'
 
 
-def inspect_database(connection, *, verify_secrets=True):
+def inspect_database(connection, *, verify_secrets=True, require_admin=True):
     cursor = connection.cursor()
     try:
         cursor.execute('SELECT app, name FROM django_migrations ORDER BY app, name')
         migrations = [list(row) for row in cursor.fetchall()]
         cursor.execute("SELECT COUNT(*) FROM users_user WHERE is_active AND is_superuser AND is_staff AND password <> '' AND password NOT LIKE '!%'")
-        if not cursor.fetchone()[0]:
+        if require_admin and not cursor.fetchone()[0]:
             raise BackupError('backup_err_references')
         references = []
         for model in apps.get_models():
@@ -151,21 +151,21 @@ class PostgreSQLAdapter:
                 raise BackupError('backup_err_tools')
         return version
 
-    def capture(self, snapshot):
+    def capture(self, snapshot, *, require_admin=True):
         destination = snapshot / self.filename
         destination.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with self.connect() as connection:
             size = connection.execute('SELECT pg_database_size(current_database())').fetchone()[0]
-            inspection = inspect_database(connection, verify_secrets=False)
+            inspection = inspect_database(connection, verify_secrets=False, require_admin=require_admin)
         require_space(snapshot, size * 2)
         excluded = [argument for table in EXCLUDED_TABLE_DATA for argument in ('--exclude-table-data', table)]
         self.run('pg_dump', '--format=custom', *excluded, '--file', destination)
         os.chmod(destination, 0o600)
         return inspection
 
-    def inspect(self, database, *, verify_secrets=True):
+    def inspect(self, database, *, verify_secrets=True, require_admin=True):
         with self.connect(database) as connection:
-            return inspect_database(connection, verify_secrets=verify_secrets)
+            return inspect_database(connection, verify_secrets=verify_secrets, require_admin=require_admin)
 
     def stage(self, snapshot, job):
         from psycopg import sql
@@ -227,8 +227,8 @@ class PostgreSQLAdapter:
             if self._exists(connection, stage['candidate']):
                 connection.execute(sql.SQL('DROP DATABASE {} WITH (FORCE)').format(sql.Identifier(stage['candidate'])))
 
-    def verify_live(self, *, verify_secrets=True):
-        return self.inspect(self.name, verify_secrets=verify_secrets)
+    def verify_live(self, *, verify_secrets=True, require_admin=True):
+        return self.inspect(self.name, verify_secrets=verify_secrets, require_admin=require_admin)
 
 
 def adapter():

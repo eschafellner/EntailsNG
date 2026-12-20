@@ -46,6 +46,7 @@ TEXTS = {
     'backup_stage_package': 'Backup verpacken und verschlüsseln',
     'backup_stage_prepare': 'Wiederherstellung prüfen',
     'backup_stage_safety': 'Aktuellen Zustand sichern',
+    'backup_safety_incomplete': 'unvollständig, bereits fehlende Mediendateien: {count}',
     'backup_stage_apply': 'Datenbank und Medien übernehmen',
     'backup_stage_verify': 'Wiederhergestellten Zustand prüfen',
     'backup_stage_rollback': 'Vorherigen Zustand zurücksetzen',

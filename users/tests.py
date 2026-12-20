@@ -548,6 +548,28 @@ class AuthBackendAndLockoutTests(TestCase):
         )
         self.assertEqual(response_other_ip.status_code, 302)
 
+    def test_ip_rate_limit_is_configurable(self):
+        """Vor Ort teilen sich alle eine IP: Limit anheben oder mit 0 abschalten."""
+        from django.core.cache import cache
+        from django.test import override_settings
+        from users.auth_backends import _is_ip_rate_limited, _record_ip_failed_attempt
+        cache.clear()
+        for _ in range(25):
+            _record_ip_failed_attempt('192.168.1.100')
+        self.assertTrue(_is_ip_rate_limited('192.168.1.100'))
+        for limit in (500, 0):
+            with self.subTest(limit=limit), override_settings(LOGIN_RATE_LIMIT_PER_IP=limit):
+                response = self.client.post(
+                    reverse('login'), {'username': 'authuser', 'password': 'CorrectPassword123!'},
+                    REMOTE_ADDR='192.168.1.100')
+                self.assertEqual(response.status_code, 302)
+                self.client.logout()
+        with override_settings(LOGIN_RATE_LIMIT_PER_IP=25, LOGIN_RATE_LIMIT_WINDOW_SECONDS=600):
+            response = self.client.post(
+                reverse('login'), {'username': 'authuser', 'password': 'CorrectPassword123!'},
+                REMOTE_ADDR='192.168.1.100')
+            self.assertContains(response, 'Bitte warte 10 Minuten')
+
     def test_registration_rejects_non_4_digit_birthday_year(self):
         """Negativ-Test: Geburtsdatum mit nicht 4-stelligem Jahr wird von der Form abgewiesen."""
         # 1. 5-stelliges Jahr wird von Django DateField abgewiesen

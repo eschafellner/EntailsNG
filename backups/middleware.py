@@ -1,3 +1,4 @@
+import logging
 import re
 import threading
 
@@ -6,12 +7,15 @@ from django.http import HttpResponse, JsonResponse, Http404
 from django.core.cache import caches
 from django.template.loader import render_to_string
 from django.utils.html import escape
+from redis.exceptions import RedisError
 
 from .errors import BackupError
 from .locking import access_guard, maintenance_active
 from .storage import read_json, root
 from .texts import TEXTS
 
+
+logger = logging.getLogger(__name__)
 
 PROGRESS_PATH = re.compile(r'/admin/backups/progress/[^/]+/[^/]+/')
 
@@ -50,9 +54,15 @@ class BackupMaintenanceMiddleware:
                 generation = None
             if getattr(self.local, 'generation', None) != generation:
                 connections.close_all()
-                for cache in caches.all():
-                    cache.clear()
-                self.local.generation = generation
+                try:
+                    for cache in caches.all():
+                        cache.clear()
+                except RedisError as error:
+                    # Ohne Redis werden auch keine veralteten Werte gelesen. Die Generation bleibt
+                    # offen, damit der nächste Aufruf den Cache leert, sobald Redis wieder da ist.
+                    logger.warning('Cache nach Wiederherstellung noch nicht geleert: %s', error)
+                else:
+                    self.local.generation = generation
             response = self.get_response(request)
         except BaseException:
             guard.__exit__(None, None, None)

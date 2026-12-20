@@ -195,10 +195,12 @@ class Event(models.Model):
                 return choice_label
         return self.get_status_display()
 
-    def can_register(self, user=None):
+    def can_register(self, user=None, *, by_staff=False):
         """
         Zentrale fachliche Prüfung (Single Source of Truth), ob eine Neuanmeldung möglich ist.
         Wird konsistent von Service, Model.clean(), Admin und Views verwendet.
+        ``by_staff=True`` (Anmeldung durch die Orga im Admin) gilt auch bei laufender
+        Veranstaltung, damit die Abendkasse spontane Gäste aufnehmen kann.
         Rückgabe: Tuple (can_register: bool, reason: str)
         """
         now = timezone.now()
@@ -206,7 +208,8 @@ class Event(models.Model):
             return False, f"Die Veranstaltung '{self.title}' ist inaktiv."
         if self.end_date and now > self.end_date:
             return False, "Der Anmeldezeitraum für diese Veranstaltung ist bereits verstrichen."
-        if self.effective_status != self.Status.REGISTRATION_OPEN:
+        allowed = (self.Status.REGISTRATION_OPEN, self.Status.RUNNING) if by_staff else (self.Status.REGISTRATION_OPEN,)
+        if self.effective_status not in allowed:
             return False, f"Eine Anmeldung für '{self.title}' ist derzeit nicht möglich (Status: {self.get_effective_status_display()})."
         if self.is_full:
             return False, f"Die maximale Teilnehmerzahl ({self.max_guests}) für '{self.title}' ist bereits erreicht."
@@ -607,10 +610,14 @@ class EventRegistration(models.Model):
     def __str__(self):
         return f"{self.user.display_name} -> {self.event.title} ({self.get_payment_status_display()})"
 
+    # Kein Datenbankfeld: setzt das Adminformular, siehe Event.can_register(by_staff=True).
+    created_by_staff = False
+
     def clean(self):
         super().clean()
         if self.pk is None and self.event_id:
-            can_reg, reason = self.event.can_register(user=self.user if self.user_id else None)
+            can_reg, reason = self.event.can_register(
+                user=self.user if self.user_id else None, by_staff=self.created_by_staff)
             if not can_reg:
                 raise ValidationError({'event': reason})
         if self.ticket_type and self.event_id and self.ticket_type.event_id != self.event_id:
