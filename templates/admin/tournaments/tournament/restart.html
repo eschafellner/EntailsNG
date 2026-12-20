@@ -1,6 +1,10 @@
 {% extends 'admin/base_site.html' %}
 {% block breadcrumbs %}
-<div class="breadcrumbs"><a href="{% url 'admin:index' %}">{% t 'restart_admin_home' %}</a> › <a href="{{ source_url }}">{{ original.title }}</a> › {% t 'restart_prepare' %}</div>
+<ol class="breadcrumbs">
+  <li><a href="{% url 'admin:index' %}">{% t 'restart_admin_home' %}</a></li>
+  <li><a href="{{ source_url }}">{{ original.title }}</a></li>
+  <li aria-current="page">{% t 'restart_prepare' %}</li>
+</ol>
 {% endblock %}
 {% block content %}
 <div style="max-width: 900px;">

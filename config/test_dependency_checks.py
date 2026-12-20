@@ -97,10 +97,22 @@ class DependencyGateTests(SimpleTestCase):
             self.assertTrue(packages)
 
     def test_downgrading_pin_and_runtime_does_not_bypass_security_floor(self):
+        # Ältere Reihe und zu alter Patchstand der freigegebenen Reihe.
+        for version in ((6, 0, 11), (6, 1, 3)):
+            pin = '.'.join(map(str, version))
+            with self.subTest(pin), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / 'requirements.txt').write_text(f'Django=={pin}\n')
+                with patch.object(dependency_inventory, 'ROOT', root):
+                    with patch('django.get_version', return_value=pin), patch('django.VERSION', (*version, 'final', 0)):
+                        with self.assertRaisesRegex(RuntimeError, 'security baseline mismatch'):
+                            dependency_inventory.inventory()
+
+    def test_unreviewed_newer_series_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / 'requirements.txt').write_text('Django==6.0.7\n')
+            (root / 'requirements.txt').write_text('Django==6.2.1\n')
             with patch.object(dependency_inventory, 'ROOT', root):
-                with patch('django.get_version', return_value='6.0.7'), patch('django.VERSION', (6, 0, 7, 'final', 0)):
+                with patch('django.get_version', return_value='6.2.1'), patch('django.VERSION', (6, 2, 1, 'final', 0)):
                     with self.assertRaisesRegex(RuntimeError, 'security baseline mismatch'):
                         dependency_inventory.inventory()

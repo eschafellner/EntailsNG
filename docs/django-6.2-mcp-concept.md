@@ -1,6 +1,6 @@
 # Konzept: Django 6.2 LTS und MCP-Schnittstelle
 
-Stand: 20. Dezember 2026. Status: **Django-Teil entschieden, MCP-Umfang teilweise offen, noch nichts umgesetzt.** Die Anmeldung öffnet am 10. Januar 2027, die LAN findet im August 2027 statt.
+Stand: 20. Dezember 2026. Status: **Wechsel auf Django 6.1 umgesetzt und geprüft, Produktivupdate offen. MCP-Umfang teilweise offen, noch nicht umgesetzt.** Die Anmeldung öffnet am 10. Januar 2027, die LAN findet im August 2027 statt.
 
 ## Empfehlung
 
@@ -16,7 +16,7 @@ Getroffene und offene Entscheidungen stehen [am Ende](#entscheidungen).
 
 | Reihe | Sicherheitsupdates bis | Bedeutung |
 | --- | --- | --- |
-| 6.0 (heute 6.0.11) | April 2027 | Läuft vor der LAN aus, ein Wechsel ist Pflicht |
+| 6.0 (bisher 6.0.11) | April 2027 | Läuft vor der LAN aus, ein Wechsel ist Pflicht |
 | 6.1 (aktuell 6.1.4) | Dezember 2027 | Stand für Anmeldung und LAN |
 | 6.2 LTS (April 2027) | April 2030 | Ziel nach der LAN |
 
@@ -38,11 +38,13 @@ Am 20. Dezember 2026 lief die vollständige Testsuite in getrennten Wegwerf-Umge
 - `manage.py check` meldet keine Probleme, `makemigrations --check` keine fehlenden Migrationen.
 - Django selbst bringt für die genutzten Bestandteile bisher keine neuen Migrationen mit. Der Rückweg auf den alten Stand bleibt damit einfach.
 
-Für 6.2 gilt das Ergebnis nur vorläufig, weil der Entwicklungsstand nicht die fertige Version ist. Das Aussehen der Adminseiten und der Editor im Browser waren nicht Teil des Probelaufs.
+Für 6.2 gilt das Ergebnis nur vorläufig, weil der Entwicklungsstand nicht die fertige Version ist. Das Aussehen der Adminseiten und der Editor im Browser waren nicht Teil des Probelaufs; für 6.1 wurden sie bei der Umsetzung von A1 geprüft.
 
 ### Arbeitspakete
 
 **A1 – Wechsel auf 6.1 (klein bis mittel, bis 5. Januar 2027)**
+
+Stand 20. Dezember 2026: umgesetzt und geprüft, das Produktivupdate steht aus. Alle 1.690 Tests, Paket-Audit und Container-Smoke sind fehlerfrei. 116 Adminaufrufe verhielten sich im Browser unter 6.0.11 und 6.1.4 gleich, abgesehen vom neuen Formularlayout. Update und Rückweg mit derselben Datenbank waren erfolgreich.
 
 - Pin und Lockfile auf das neueste 6.1.x setzen. Keine weiteren Paketupdates in denselben Pull Request aufnehmen.
 - [scripts/dependency_inventory.py](../scripts/dependency_inventory.py) akzeptiert fest nur Django 6.0. Reihe und Mindeststand anheben und die zugehörigen Tests anpassen. Der Schutz gegen ein versehentliches Zurückstufen bleibt erhalten.
@@ -193,7 +195,7 @@ News sind im Datenmodell standardmäßig veröffentlicht. Das Werkzeug muss den 
 
 | Zeitraum | Betrieb | Django | MCP |
 | --- | --- | --- | --- |
-| Bis 5. Januar 2027 | Server, Mail, Inhalte und Rechte fertigstellen | A1: Wechsel auf 6.1 | – |
+| Bis 5. Januar 2027 | Server, Mail, Inhalte und Rechte fertigstellen | A1: Wechsel auf 6.1 (umgesetzt, Produktivupdate offen) | – |
 | 10. Januar | **Anmeldung öffnet** | – | – |
 | Mitte Januar bis Februar | Anmeldung läuft | A2 einrichten | B1 bis B4 umsetzen |
 | März | Anmeldung läuft | – | B5 Erprobung, danach Stufe 1 freigeben |
