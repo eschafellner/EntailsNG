@@ -1,11 +1,11 @@
 # Konzept: Django 6.2 LTS und MCP-Schnittstelle
 
-Stand: 20. Dezember 2026. Status: **Wechsel auf Django 6.1 umgesetzt und geprüft, Produktivupdate offen. MCP-Umfang teilweise offen, noch nicht umgesetzt.** Die Anmeldung öffnet am 10. Januar 2027, die LAN findet im August 2027 statt.
+Stand: 20. Dezember 2026. Status: **Wechsel auf Django 6.1 umgesetzt und geprüft, Produktivupdate offen. MCP zurückgestellt: Das Konzept steht, umgesetzt wird es erst bei späteren Nacharbeiten.** Die Anmeldung öffnet am 10. Januar 2027, die LAN findet im August 2027 statt.
 
 ## Empfehlung
 
 1. **Django:** Noch vor dem Anmeldestart auf 6.1 wechseln und 6.2 LTS erst nach der LAN einführen. Version 6.2 erscheint laut Hersteller erst im April 2027, also mitten in der laufenden Anmeldung. 6.1 erhält bis Dezember 2027 Sicherheitsupdates und deckt die LAN vollständig ab.
-2. **MCP:** Nach dem Anmeldestart mit einem reinen Lesezugang für die Orga beginnen, als eigener, standardmäßig ausgeschalteter Dienst mit persönlichen Zugangsschlüsseln. Schreiben folgt erst nach einer Erprobung, zuerst nur für Entwürfe.
+2. **MCP:** Für spätere Nacharbeiten zurückgestellt, ohne festen Termin. Bei einer Umsetzung mit einem reinen Lesezugang für die Orga beginnen: als vollständig optionaler Dienst, der im Admin eingeschaltet und dort auf einzelne Bereiche beschränkt wird, mit persönlichen Zugangsschlüsseln. Schreiben folgt erst nach einer Erprobung, zuerst nur für Entwürfe.
 3. **Getrennt halten:** Zwei eigene Pull Requests. Bis zum 10. Januar hat der Anmeldestart Vorrang.
 
 Getroffene und offene Entscheidungen stehen [am Ende](#entscheidungen).
@@ -79,6 +79,8 @@ Django ersetzt die `EMAIL_*`-Einstellungen durch `MAILERS`. Die alten funktionie
 
 ## Teil B: MCP-Schnittstelle
 
+Status: **zurückgestellt für spätere Nacharbeiten.** Nichts davon ist umgesetzt. Den Versuchsaufbau enthält das Projekt nicht.
+
 ### Nutzen
 
 MCP (Model Context Protocol) ist ein offener Standard, über den KI-Programme wie Claude auf andere Systeme zugreifen. Die Orga könnte EntailsNG damit in normaler Sprache befragen:
@@ -113,11 +115,42 @@ Ein Wegwerf-Aufbau mit dem SDK 2.4.0, dem 6.2-Entwicklungsstand und einem Werkze
 
 Die Datenbankverbindungen sind der wichtigste Befund: Ohne Gegenmaßnahme könnte der Dienst die Website lahmlegen. Das Schließen nach jedem Aufruf und eine Obergrenze für gleichzeitige Aufrufe sind deshalb Pflicht und werden getestet.
 
+### Ein- und Ausschalten
+
+MCP ist vollständig optional. Solange niemand die folgenden Schritte ausführt, verhält sich EntailsNG wie heute.
+
+1. **Einmalig auf dem Server:** Den Dienst über das Compose-Profil `mcp` starten. Aus dem Admin heraus geht das bewusst nicht, weil die Website dafür Zugriff auf Docker bräuchte.
+2. **Im Admin:** Hauptschalter „MCP-Schnittstelle aktiv“, standardmäßig aus. Er wirkt ab der nächsten Anfrage. Ist er aus, weist der Dienst alle Anfragen ab. Der Container belegt weiter Arbeitsspeicher, bis er gestoppt wird.
+3. **Anzeige:** Der Admin zeigt, ob der Dienst läuft. Läuft er nicht, startet die Website trotzdem normal (B3).
+
+### Freigaben im Admin
+
+Auf welche Bereiche MCP zugreifen darf, wird im Admin festgelegt:
+
+| Bereich | Werkzeuge | Auswahl |
+| --- | --- | --- |
+| Veranstaltungsstatus | `event_status` | Aus / Lesen |
+| Anmeldungen und Zahlungsstand | `registration_summary` | Aus / Lesen |
+| Check-in | `checkin_summary` | Aus / Lesen |
+| Sitzplan | `seating_overview` | Aus / Lesen |
+| Turniere | `tournament_status`, `tournament_standings` | Aus / Lesen |
+| Wissensbasis | `knowledge_search`, `knowledge_page` | Aus / Lesen, ab Stufe 2 zusätzlich Entwürfe |
+| News | erst ab Stufe 2 | Aus / Entwürfe |
+
+Dazu kommt die Einstellung **„Benutzernamen ausgeben“**: Aus bedeutet nur Zahlen, An zusätzlich Benutzernamen. Standard ist Aus.
+
+- **Start:** Bei der Einführung stehen alle Bereiche auf „Aus“.
+- **Unsichtbar statt nur gesperrt:** Gesperrte Bereiche erscheinen nicht in der Werkzeugliste. Ein Aufruf trotzdem, etwa aus einer zwischengespeicherten Liste, wird abgewiesen.
+- **Drei Prüfungen:** Ein Zugriff gelingt nur, wenn der Bereich im Admin freigegeben ist, der persönliche Schlüssel ihn enthält und die Person das passende Django-Recht hat. Ein Schlüssel kann nur freigegebene Bereiche enthalten. Wird ein Bereich später gesperrt, gilt das sofort auch für vorhandene Schlüssel.
+- **Sofort wirksam:** Der Dienst liest Hauptschalter und Freigaben bei jeder Anfrage neu und speichert sie nicht zwischen.
+- **Wer ändern darf:** Nur Superuser. Jede Änderung erscheint im Änderungsverlauf des Admins.
+- **Nicht freischaltbar:** Was unter [Datenschutz und Sicherheit](#datenschutz-und-sicherheit) als „nie ausgegeben“ und unter Stufe 3 als „dauerhaft ausgeschlossen“ steht, ist fest im Code gesperrt und erscheint im Admin nicht als Option. Ein falscher Klick kann keine sensiblen Daten freigeben.
+
 ### Zugang und Rechte
 
 - **Persönliche Schlüssel.** Orga-Mitglieder erstellen sie nach erneuter Passworteingabe. Ein Schlüssel wird einmal angezeigt, nur als Hash gespeichert, läuft nach 90 Tagen ab und lässt sich jederzeit sperren.
-- **Doppelte Prüfung bei jedem Aufruf.** Das Konto muss aktiv, nicht gesperrt und Orga-Mitglied sein und das passende Django-Recht besitzen. Zusätzlich muss der Schlüssel den Bereich freigeben. Auch Superuser bekommen nur, was ihr Schlüssel erlaubt.
-- **Notausschalter.** Ein Schalter im Admin sperrt alle Zugriffe sofort, alternativ wird der Container gestoppt.
+- **Prüfung bei jedem Aufruf.** Das Konto muss aktiv, nicht gesperrt und Orga-Mitglied sein und das passende Django-Recht besitzen. Zusätzlich muss der Bereich im Admin freigegeben und im Schlüssel enthalten sein. Auch Superuser bekommen nur, was Freigabe und Schlüssel erlauben.
+- **Notausschalter.** Der Hauptschalter im Admin sperrt alle Zugriffe ab der nächsten Anfrage, alternativ wird der Container gestoppt.
 - **Protokoll.** Person, Schlüssel, Werkzeug, Zeitpunkt und Ergebnis, aber keine Inhalte. Aufbewahrung 90 Tage.
 - **Anfragelimit** je Schlüssel über das vorhandene `reserve_rate_limit`.
 
@@ -164,7 +197,7 @@ Grundlage sind Hersteller- und Anbieterdokumentationen. Geprüft wurde bisher nu
 | News: neuer Beitrag | Nur Entwurf, für Gäste unsichtbar. Bestehende Beiträge werden nicht geändert. | Ja |
 | Turnierergebnis: Punkte und Sieger eines Spiels | **Sofort wirksam**, der Sieger rückt im Turnierbaum weiter. | Vorerst nein |
 
-News sind im Datenmodell standardmäßig veröffentlicht. Das Werkzeug muss den Entwurfsstatus deshalb ausdrücklich setzen, abgesichert durch einen Test. Turnierergebnisse kämen nur mit Versionsprüfung und ausdrücklicher Bestätigung in Frage.
+News sind im Datenmodell standardmäßig veröffentlicht. Das Werkzeug muss den Entwurfsstatus deshalb ausdrücklich setzen, abgesichert durch einen Test. Turnierergebnisse kämen nur mit Versionsprüfung und ausdrücklicher Bestätigung in Frage. Jeder Schreibbereich wird im Admin einzeln freigegeben, siehe [Freigaben im Admin](#freigaben-im-admin).
 
 **Stufe 3 – Nur bei Bedarf**
 
@@ -175,7 +208,7 @@ News sind im Datenmodell standardmäßig veröffentlicht. Das Werkzeug muss den 
 ### Datenschutz und Sicherheit
 
 - **Abgefragte Daten verlassen den Server** und gehen an den KI-Anbieter der jeweiligen Person. Vor der Freischaltung die Datenschutzerklärung ergänzen und klären, ob ein Auftragsverarbeitungsvertrag nötig ist. Dieses Konzept ersetzt keine Rechtsberatung.
-- **Standardmäßig nur Zahlen und Benutzernamen.** Nie ausgegeben werden Klarnamen, E-Mail-Adressen, Geburtsdaten, Gastfotos, Ticketcodes, Sperrgründe und Zugangsdaten.
+- **Standardmäßig nur Zahlen.** Benutzernamen erst, wenn sie im Admin freigegeben sind. Nie ausgegeben werden Klarnamen, E-Mail-Adressen, Geburtsdaten, Gastfotos, Ticketcodes, Sperrgründe und Zugangsdaten.
 - **Eingeschleuste Anweisungen.** Gäste bestimmen Texte wie Teamnamen selbst und könnten darin Anweisungen an die KI verstecken. Deshalb beginnt der Zugang rein lesend, Kontaktnachrichten bleiben außen vor und Gasttexte werden gekürzt und als Daten gekennzeichnet.
 - **Wartungsmodus.** Die Sperre der Website gilt nicht automatisch für den neuen Dienst. Er muss `access_guard()` aus [backups/locking.py](../backups/locking.py) nutzen. Nach einer Wiederherstellung werden alle Schlüssel ungültig.
 
@@ -183,26 +216,28 @@ News sind im Datenmodell standardmäßig veröffentlicht. Das Werkzeug muss den 
 
 | Paket | Inhalt | Aufwand |
 | --- | --- | --- |
-| B1 | App `mcp_access`: Schlüssel, Bereiche, Protokoll, Adminseiten, Notausschalter | Mittel |
-| B2 | Dienst mit SDK, Rechteprüfung, Verbindungsgrenzen, Werkzeuge der Stufe 1 | Mittel |
+| B1 | App `mcp_access`: Hauptschalter und Bereichsfreigaben, Schlüssel, Protokoll, Adminseiten | Mittel |
+| B2 | Dienst mit SDK, Freigabe- und Rechteprüfung, Verbindungsgrenzen, Werkzeuge der Stufe 1 | Mittel |
 | B3 | Container mit eigenem Build-Ziel und Lockfile, damit die Website die 24 Pakete nicht mitträgt. nginx-Route, die auch bei gestopptem Dienst startet | Klein |
-| B4 | Tests für jedes Werkzeug mit und ohne Recht, Datenfelder, Limits, Wartungsmodus und Last. Container-Smoke, Paket-Audit und Anleitung erweitern | Mittel |
+| B4 | Tests für jedes Werkzeug mit und ohne Recht und Freigabe, Datenfelder, Limits, Wartungsmodus und Last. Container-Smoke, Paket-Audit und Anleitung erweitern | Mittel |
 | B5 | Erprobung mit zwei bis drei Orga-Mitgliedern, zuerst mit Demodaten | Klein |
 
-**Abnahme von Stufe 1:** Kein Werkzeug gibt ein ausgeschlossenes Feld aus. Ein gesperrter Schlüssel wirkt beim nächsten Aufruf. Die Website bleibt bei 40 gleichzeitigen MCP-Aufrufen normal nutzbar. Bei ausgeschaltetem Dienst verhält sich EntailsNG wie heute.
+**Abnahme von Stufe 1:** Kein Werkzeug gibt ein ausgeschlossenes Feld aus. Ein gesperrter Schlüssel wirkt beim nächsten Aufruf, ebenso ein im Admin gesperrter Bereich oder der ausgeschaltete Hauptschalter. Gesperrte Bereiche fehlen in der Werkzeugliste. Die Website bleibt bei 40 gleichzeitigen MCP-Aufrufen normal nutzbar. Bei gestopptem Dienst oder ausgeschaltetem Hauptschalter verhält sich EntailsNG wie heute.
 
 ## Zeitplan
 
-| Zeitraum | Betrieb | Django | MCP |
-| --- | --- | --- | --- |
-| Bis 5. Januar 2027 | Server, Mail, Inhalte und Rechte fertigstellen | A1: Wechsel auf 6.1 (umgesetzt, Produktivupdate offen) | – |
-| 10. Januar | **Anmeldung öffnet** | – | – |
-| Mitte Januar bis Februar | Anmeldung läuft | A2 einrichten | B1 bis B4 umsetzen |
-| März | Anmeldung läuft | – | B5 Erprobung, danach Stufe 1 freigeben |
-| April bis Juni | Anmeldung läuft, Generalprobe | Nur Patches für 6.1 | Stufe 2, falls gewünscht |
-| Ab 1. Juli | Vorbereitung | Nur Sicherheitsupdates und Fehlerkorrekturen | Keine neuen Funktionen |
-| August | **LAN** | – | Im Einsatz |
-| September bis November | Nachbereitung | A3: 6.2 LTS, danach A4 | Stufe 3 bei Bedarf |
+| Zeitraum | Betrieb | Django |
+| --- | --- | --- |
+| Bis 5. Januar 2027 | Server, Mail, Inhalte und Rechte fertigstellen | A1: Wechsel auf 6.1 (umgesetzt, Produktivupdate offen) |
+| 10. Januar | **Anmeldung öffnet** | – |
+| Mitte Januar bis Februar | Anmeldung läuft | A2 einrichten |
+| März | Anmeldung läuft | – |
+| April bis Juni | Anmeldung läuft, Generalprobe | Nur Patches für 6.1 |
+| Ab 1. Juli | Vorbereitung | Nur Sicherheitsupdates und Fehlerkorrekturen |
+| August | **LAN** | – |
+| September bis November | Nachbereitung | A3: 6.2 LTS, danach A4 |
+
+**MCP** ist für spätere Nacharbeiten zurückgestellt und hat keinen Termin. Für eine Umsetzung rund sechs Wochen für B1 bis B4 und einen Monat Erprobung (B5) einplanen. Vom 1. Juli 2027 bis zur LAN kommen keine neuen Funktionen dazu. Stufe 2 und 3 folgen frühestens nach einer erfolgreichen Erprobung.
 
 ## Entscheidungen
 
@@ -212,10 +247,13 @@ News sind im Datenmodell standardmäßig veröffentlicht. Das Werkzeug muss den 
 - MCP steht nur der Orga zur Verfügung.
 - Genutzt werden persönliche Konten. Persönliche Schlüssel genügen, OAuth ist nicht nötig.
 - Django wechselt jetzt auf 6.1 und nach der LAN auf 6.2 LTS.
+- MCP ist vollständig optional. Der Dienst wird einmalig auf dem Server gestartet und im Admin über einen Hauptschalter freigegeben. Auf welche Bereiche MCP zugreifen darf, wird ebenfalls im Admin festgelegt. Alles ist standardmäßig aus.
+- Benutzernamen gibt MCP nur aus, wenn sie im Admin freigegeben sind. Klarnamen, E-Mail-Adressen und die übrigen sensiblen Daten bleiben fest gesperrt.
+- MCP wird vorerst nicht umgesetzt und für spätere Nacharbeiten zurückgestellt.
 
 **Offen**
 
 | Frage | Empfehlung |
 | --- | --- |
-| Welche Personendaten darf MCP ausgeben? | Nur Benutzernamen, keine Klarnamen oder E-Mail-Adressen. |
+| Wann wird MCP umgesetzt? | Frei wählbar, aber nicht zwischen 1. Juli 2027 und der LAN. Vor der Freischaltung die Datenschutzerklärung ergänzen. |
 | Was darf die KI schreiben? | Nach der Erprobung Entwürfe für Wissensbasis und News, vorerst keine Turnierergebnisse. |
