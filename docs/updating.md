@@ -87,9 +87,15 @@ docker compose exec -T web python manage.py showmigrations --plan
 docker compose exec -T web python manage.py check --deploy
 ```
 
-Für das Sicherheitsupdate B1 zusätzlich `docker compose exec -T web python scripts/dependency_inventory.py` ausführen; denselben Aufruf in `email_worker`, `clan_seat_worker` und bei aktiviertem Backupprofil in `backup_worker` wiederholen. Erwartet werden Django 6.0.11 entsprechend dem Pin, python-dotenv 1.2.4 und pip 26.2.1. Den Imagebezug aller Anwendungsdienste mit dem geprüften Artefakt abgleichen. Neue Nachweise: [B1](b1-django-security-update-results.md). Eine Rückkehr zu Django 6.0.7 öffnet die bekannte Header-DoS-Lücke erneut; einen solchen Stand nicht öffentlich freigeben. Bei Problemen gegebenenfalls Wartungszugriff beschränken und eine korrigierte Version bereitstellen.
+Für das Sicherheitsupdate B1 zusätzlich `docker compose exec -T web python scripts/dependency_inventory.py` ausführen; denselben Aufruf in `email_worker`, `clan_seat_worker` und bei aktiviertem Backupprofil in `backup_worker` wiederholen. Erwartet werden Django 6.1.4 entsprechend dem Pin, python-dotenv 1.2.4 und pip 26.2.1. Den Imagebezug aller Anwendungsdienste mit dem geprüften Artefakt abgleichen. Neue Nachweise: [B1](b1-django-security-update-results.md). Eine Rückkehr zu Django 6.0.7 öffnet die bekannte Header-DoS-Lücke erneut; einen solchen Stand nicht öffentlich freigeben. Bei Problemen gegebenenfalls Wartungszugriff beschränken und eine korrigierte Version bereitstellen.
 
 Nach erfolgreicher Abnahme sofort eine neue Sicherung erstellen: Die Sicherung von vor dem Update passt nur noch zum alten Softwarestand.
+
+### Wechsel von Django 6.0 auf 6.1
+
+- Der Wechsel bringt keine neuen Datenbankmigrationen mit. Bestehende Sitzungen und Passwörter bleiben gültig.
+- Solange keine spätere Migration angewendet wurde, genügt für den Rückweg das vorherige Image mit Django 6.0.11. Passwörter, die unter 6.1 neu gespeichert wurden, funktionieren auch dort. Sicherungen aus 6.1 lassen sich mit dem alten Stand nicht wiederherstellen.
+- Im Admin stehen Feldnamen und Hilfetexte jetzt über den Eingabefeldern, die Knöpfe wie „Geschichte“ oben rechts neben dem Titel. Formulare sind dadurch länger. Die Funktionen bleiben gleich.
 
 Healthroute: `/api/health/`, 200 bei erreichbarer DB und funktionierendem Cache, 503 bei deren Ausfall; eine unzulässige Hostangabe führt bereits vorher zu 400. `check_runtime` prüft zusätzlich ausstehende Migrationen, das tatsächliche Cachebackend und bei aktiviertem Backup die passenden nativen PG-Tools. Es führt keine Seeds/Migrationen aus und schreibt keine Fachdaten; die Cacheprüfung verwendet ausschließlich einen eigenen kurzlebigen Testschlüssel. Ausgabe optional mit `--json`. Normales `DEBUG=False` verlangt Redis, auch ohne `--require-redis`.
 
