@@ -20,7 +20,7 @@ Das JSON enthält Softwarefingerabdruck, Python/Django/PostgreSQL, Webworkerzahl
 
 ## Darstellung und Zugänglichkeit
 
-Prüfumgebung: getrennte Vorschau mit synthetischen Daten und eigener Adminanmeldung. Seiten: Registrierung/Login, Dashboard, Sitzplan, Turnierdetail und Kontaktformular (für Kontakt zusätzlich Testkonfiguration/Kategorie aktivieren). Alle neun Themes bei 1440, 390 und 320 Pixeln prüfen. Die neun Theme-Presets stammen aus `configuration/themes.py`.
+Prüfumgebung: getrennte Vorschau mit synthetischen Daten und eigener Adminanmeldung. Seiten: Registrierung/Login, Dashboard, Sitzplan, Turnierdetail und Kontaktformular (für Kontakt zusätzlich Testkonfiguration/Kategorie aktivieren). Alle zehn Themes bei 1440, 390 und 320 Pixeln prüfen. Die zehn Theme-Presets stammen aus `configuration/themes.py`.
 
 | Prüfung | Erwartung / Nachweis |
 | --- | --- |

@@ -178,5 +178,3 @@ python manage.py makemigrations --check --dry-run
   ausdrückliche Konfliktfreigabe geprüft. Gruppenphase bei 390 Pixeln und
   Double Elimination bei 320 Pixeln ohne horizontalen Seitenüberlauf.
 - GitHub-CI und Docker-Imagebau wurden lokal nicht ausgeführt.
-
-Vorschau mit synthetischen Beispieldaten:

@@ -12,12 +12,12 @@ Stack: **Python 3.12+ / Django 6, PostgreSQL 16, Redis 7, Nginx, Gunicorn, White
 
 ## ✨ Highlights & Module im Überblick
 
-* 🎟️ **Event- & Ticket-Management:** Registrierungen, dynamische Ticketkategorien, Vorverkaufsfristen & Double-Opt-In E-Mail-Verifizierung.
+* 🎟️ **Event- & Ticket-Management:** Registrierungen, dynamische Ticketkategorien, Zahlungsfristen & Double-Opt-In E-Mail-Verifizierung.
 * 🗺️ **Interaktiver 2D-Sitzplan:** Saalplan mit Zoom, Verschieben & Echtzeit-Reservierung für bis zu 1.000 Plätze.
-* 📱 **Helfer Check-in Scanner:** Vor-Ort Einlass-Tool mit Kamera-QR-Scan, akustischem Feedback & Ausweis-Verifikation.
-* 🏆 **Turnier- & Clan-Verwaltung:** Single/Double Elimination Brackets, Match-Scoring, Team-Management & Clan-Logos.
-* 📰 **News & Ankündigungen:** Newsfeed mit Markdown/Rich-Text und Benachrichtigungen.
-* 🎨 **Theme-Engine & UI-Skalierung:** Farbpaletten (*Warm Amber*, *Cyberpunk*, *Slate Blue*), Logo-Upload, Global `UIScale` und 100% Backend-übersetzbare Systemtexte.
+* 📱 **Helfer Check-in Scanner:** Vor-Ort Einlass-Tool mit Kamera-QR-Scan, akustischem Feedback, Teilnehmersuche & optionalem Gastfoto.
+* 🏆 **Turnier- & Clan-Verwaltung:** Sechs Modi (Single/Double Elimination, Gruppenphase, Liga, Schweizer System, Free For All), Match-Scoring, Team-Management & Clan-Logos.
+* 📰 **News & Ankündigungen:** Newsfeed mit Rich-Text-Editor, angepinnter Meldung & zeitgesteuerter Veröffentlichung.
+* 🎨 **Theme-Engine & UI-Skalierung:** Zehn Themes (z. B. *Warm Amber*, *Cyberpunk Neon*, *Slate Blue*) oder eigene Farben, Logo-Upload, Global `UIScale` und 100% Backend-übersetzbare Systemtexte.
 * 💾 **Vollständige Backups:** Verschlüsselte Sicherung von Datenbank und öffentlichen/privaten Medien, Download und geprüfte Wiederherstellung unter `/admin/backups/`. Einrichtung und Betrieb: [Backup-Anleitung](docs/backups.md).
 
 ---

@@ -45,6 +45,8 @@ Diese Anleitung aktualisiert eine vorhandene Installation. Ein frisches Setup st
    ```
 
    Nur URL-sichere Zeichen verwenden (der Wert steht in `REDIS_URL`). Einen eigenen `REDIS_URL`-Eintrag in der `.env` brauchen die Compose-Dienste nicht, sie setzen ihn selbst. Wer Django zusätzlich direkt auf dem Host startet, trägt dort `REDIS_URL=redis://:<REDIS_PASSWORD>@127.0.0.1:6379/1` ein. Redis und alle Anwendungsdienste müssen neu erstellt werden, ein Neustart genügt nicht; das geschieht mit dem `up -d --build` unten, zur Sicherheit zusätzlich `docker compose up -d --force-recreate redis web email_worker clan_seat_worker guest_photo_worker` (bei Backupprofil mit `--profile backups`). Der Redis-Inhalt ist nur Cache; das Volume bleibt erhalten. Prüfen: `docker compose exec -T redis redis-cli ping` (→ `PONG`, Authentisierung über `REDISCLI_AUTH`) und `docker compose exec -T web python manage.py check_runtime --health-host 127.0.0.1 --require-redis`.
+
+   **Änderungen seit dem 30. November 2026:** `clans.0008_clanremoval` und `seating.0012_clanseatrestriction` legen nur neue Tabellen an; `configuration.0034_logo_extension_validators` und `tournaments.0018_logo_extension_validators` begrenzen die Dateiendungen neuer Logos. Mit dem [LanSuite-Import](lansuite-import.md) kommt das Paket `argon2-cffi` hinzu; es ist nach `up -d --build` im Image enthalten. Das Login-Limit je IP ist über `LOGIN_RATE_LIMIT_PER_IP` und `LOGIN_RATE_LIMIT_WINDOW_SECONDS` einstellbar, der Default bleibt 25 in 300 Sekunden ([Konfiguration](configuration.md)).
 4. Für den Compose-Healthcheck zusätzlich zur öffentlichen Domain `127.0.0.1` in `ALLOWED_HOSTS` setzen. Öffentliche Domain/CSRF-Origins und `PUBLIC_BASE_URL` weiterhin für die tatsächliche Installation konfigurieren. `DEMO_MODE=False` für den normalen Betrieb belassen.
 5. Bei Änderungen, die nicht mit gleichzeitig laufendem altem Code kompatibel sind, schreibenden Zugriff in einem geplanten Wartungsfenster unterbinden und Mail-/Clan-/Gastfoto-/Backup-Worker kontrolliert stoppen. Ein Reverseproxy-Wartungsfenster ersetzt kein Datenbankbackup.
 
@@ -86,6 +88,8 @@ docker compose exec -T web python manage.py check --deploy
 ```
 
 Für das Sicherheitsupdate B1 zusätzlich `docker compose exec -T web python scripts/dependency_inventory.py` ausführen; denselben Aufruf in `email_worker`, `clan_seat_worker` und bei aktiviertem Backupprofil in `backup_worker` wiederholen. Erwartet werden Django 6.0.11 entsprechend dem Pin, python-dotenv 1.2.4 und pip 26.2.1. Den Imagebezug aller Anwendungsdienste mit dem geprüften Artefakt abgleichen. Neue Nachweise: [B1](b1-django-security-update-results.md). Eine Rückkehr zu Django 6.0.7 öffnet die bekannte Header-DoS-Lücke erneut; einen solchen Stand nicht öffentlich freigeben. Bei Problemen gegebenenfalls Wartungszugriff beschränken und eine korrigierte Version bereitstellen.
+
+Nach erfolgreicher Abnahme sofort eine neue Sicherung erstellen: Die Sicherung von vor dem Update passt nur noch zum alten Softwarestand.
 
 Healthroute: `/api/health/`, 200 bei erreichbarer DB und funktionierendem Cache, 503 bei deren Ausfall; eine unzulässige Hostangabe führt bereits vorher zu 400. `check_runtime` prüft zusätzlich ausstehende Migrationen, das tatsächliche Cachebackend und bei aktiviertem Backup die passenden nativen PG-Tools. Es führt keine Seeds/Migrationen aus und schreibt keine Fachdaten; die Cacheprüfung verwendet ausschließlich einen eigenen kurzlebigen Testschlüssel. Ausgabe optional mit `--json`. Normales `DEBUG=False` verlangt Redis, auch ohne `--require-redis`.
 

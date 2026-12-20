@@ -99,8 +99,8 @@ Menüpunkt. `seed_features` ergänzt ihn idempotent auch nach einem Demo-Reset. 
 Konfiguration und die Gast-Infoseiten werden nicht in die Wissensbasis migriert.
 
 Docker: Die aktualisierte Compose-Konfiguration bindet das persistente Volume
-`private_media_data` **nur im Web-Container** ein. Nginx erhält keinen Zugriff auf
-dieses Volume. Das Dockerfile erzeugt das Verzeichnis mit passenden Rechten für
+`private_media_data` im Web-Container sowie im Gastfoto- und Backup-Worker ein.
+Nginx erhält keinen Zugriff auf dieses Volume. Das Dockerfile erzeugt das Verzeichnis mit passenden Rechten für
 `appuser`; `.dockerignore` nimmt private Uploads, Datenbanken und lokale
 Zugangsdaten aus dem Build-Kontext. Neue Container mit der aktuellen
 Compose-Konfiguration erstellen:
@@ -111,9 +111,9 @@ docker compose up -d --build --force-recreate web
 
 Der vorhandene Entrypoint führt Migrationen, Static-Sammlung und Seeds aus.
 Bei Betrieb außerhalb von Docker kann `PRIVATE_MEDIA_ROOT` auf einen anderen
-privaten, beschreibbaren Speicherort gesetzt werden. Für Backups gehören die
-Datenbank und `private_media/` beziehungsweise `private_media_data` zusammen;
-öffentliche Medien müssen weiterhin separat gesichert werden.
+privaten, beschreibbaren Speicherort gesetzt werden. Die eingebauten
+[Backups](backups.md) sichern Datenbank, öffentliche Medien und private Anhänge
+gemeinsam. Wer anders sichert, muss alle drei zusammen sichern.
 
 ## Prüfungen und Grenzen
 

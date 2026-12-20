@@ -24,6 +24,10 @@ nimmt sie am Einlass neu auf. Bei einem Rollback bleiben die bisherigen Fotos
 erhalten. Eine Anwendungssicherung ersetzt
 daher keine Sicherung der Deployment-Konfiguration.
 
+Eine Sicherung lässt sich nur mit dem Softwarestand wiederherstellen, mit dem sie
+erstellt wurde. Deshalb direkt nach jedem Update eine neue Sicherung erstellen und
+die letzte alte zusammen mit dem bisherigen Git-Commit aufbewahren.
+
 In `.env` einen eigenen Schlüssel setzen:
 
 ```bash
@@ -56,8 +60,8 @@ den kontrollierten Datenbankwechsel `CREATEDB` sowie Eigentümerrechte an der
 Anwendungsdatenbank. Die bisherige Compose-Rolle aus `POSTGRES_USER` erfüllt
 dies; auf externen Servern die Rechte vorab prüfen.
 
-Das Volume `backup_data` wird von Web-, Mail- und Backup-Worker geteilt. Es wird
-von Nginx nicht ausgeliefert. Öffentliche und private Medien bleiben in ihren
+Das Volume `backup_data` wird vom Web-Container und von allen Workern geteilt
+(Mail, Clan-Vormerkungen, Gastfotos, Backup). Es wird von Nginx nicht ausgeliefert. Öffentliche und private Medien bleiben in ihren
 jeweiligen Volumes. Kein dauerhafter Backup-Zustand liegt in der Datenbank,
 die wiederhergestellt wird.
 
@@ -97,7 +101,8 @@ Backup-Speicher verwenden. Die Dateisperren sind für lokale Dateisysteme und
 Docker-Volumes vorgesehen, nicht für verteilte Hosts oder ungeprüfte NFS-Speicher.
 Andere manuelle Schreibprozesse, Datenbankzugriffe und Deployment-Befehle müssen
 während einer Sicherung oder Wiederherstellung gestoppt sein. Die integrierte
-Sperre koordiniert Webanfragen und die vorhandene E-Mail-Verarbeitung.
+Sperre koordiniert Webanfragen, den E-Mail-Versand sowie die Worker für
+Clan-Vormerkungen, Zahlungsfristen und Gastfotos.
 
 ## Bedienung und Wiederherstellung
 

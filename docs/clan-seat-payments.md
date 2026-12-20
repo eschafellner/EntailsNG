@@ -37,8 +37,8 @@ Unter **Konfiguration → Clan Sitzplatz Vormerkung** stehen zusätzlich:
   Kategorien muss die Orga eine aktive Kategorie dieser Veranstaltung festlegen.
   Bei einer neuen Veranstaltung gegebenenfalls neu auswählen. Kostenlosen
   Kategorien wird kein Überweisungsauftrag zugeordnet.
-- **Zahlungsfrist in Tagen**: Standard sieben Kalendertage.
-- **Prüfzeit für die Orga in Tagen**: Standard zwei Kalendertage.
+- **Zahlungsfrist in Kalendertagen**: Standard sieben Kalendertage.
+- **Prüfzeit in Kalendertagen**: Standard zwei Kalendertage.
 
 Die Fristen gelten in `Europe/Vienna`, einschließlich Zeitumstellung, und werden
 bereits in der bestätigten Vorschau gespeichert. Die Vorschau ist 15 Minuten
@@ -62,7 +62,7 @@ Bestätigte Aufträge bleiben für die Historie erhalten.
 
 ## Zahlung bestätigen
 
-Im Backend unter **Sitzplan → Clan Sammelzahlungen** öffnet **Zahlungsauftrag
+Im Backend unter **Clan-Sammelzahlungen** öffnet **Zahlungsauftrag
 bestätigen oder korrigieren** die Prüfung. Erforderlich sind ein aktiver,
 nicht gesperrter Mitarbeiter und die Berechtigung
 `seating.manage_clan_payments` (Superuser besitzen sie bereits).

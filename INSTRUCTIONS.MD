@@ -35,12 +35,12 @@ graph TD
     Nginx -->|Static / Media| StaticFiles["Statische Dateien & Bilder"]
     Nginx -->|App Requests| Django["EntailsNG (Gunicorn / Django)"]
     Django --> Postgres["PostgreSQL Datenbank (Daten & User)"]
-    Django --> Redis["Redis Cache (Sitzplan & Sessions)"]
+    Django --> Redis["Redis (gemeinsamer Cache)"]
 ```
 
 * **`web` (Django/Gunicorn):** Das Herzstück der Anwendung.
 * **`db` (PostgreSQL):** Sichere Speicherung aller Benutzer, Events, Sitzplätze und Turniere.
-* **`redis` (Redis Cache):** Ultraschneller Arbeitsspeicher-Cache für Platzreservierungen und Live-Zähler.
+* **`redis` (Redis Cache):** Gemeinsamer Arbeitsspeicher-Cache der Webprozesse, z. B. für Konfiguration und Zähler. Anmeldungen, Platzreservierungen und Sitzungen liegen in PostgreSQL.
 * **`nginx` (Webserver):** Liefert Bilder und CSS aus und leitet Anfragen sicher an Django weiter.
 * **`email_worker`, `clan_seat_worker`, `guest_photo_worker`:** Hintergrunddienste für Mailversand, ablaufende Clan-Vormerkungen und das Löschen alter Gastfotos.
 * **`certbot` / `cloudflared`:** Automatische Verschlüsselung (HTTPS / SSL) bzw. Tunnel zu Cloudflare.
@@ -124,7 +124,7 @@ nano .env
   ```bash
   python3 -c "import secrets; print(secrets.token_urlsafe(50))"
   ```
-* **`FIELD_ENCRYPTION_KEY`**: Ein zweiter, separater Schlüssel zur sicheren AES-256-Verschlüsselung sensibler Daten in der Datenbank (z. B. das SMTP-Passwort aus den Allgemeinen E-Mail Einstellungen).  
+* **`FIELD_ENCRYPTION_KEY`**: Ein zweiter, separater Schlüssel zur Verschlüsselung (Fernet: AES-128 mit HMAC) sensibler Daten in der Datenbank (z. B. das SMTP-Passwort aus den Allgemeinen E-Mail Einstellungen).  
   👉 **Befehl zum Generieren:**
   ```bash
   python3 -c "import secrets; print(secrets.token_urlsafe(50))"
@@ -148,7 +148,7 @@ nano .env
 * **`DB_HOST`**: `db` (im Docker-Netzwerk) bzw. `127.0.0.1` (bei direktem Host-Betrieb)
 * **`DB_PORT`**: `5432`
 * **`REDIS_PASSWORD`**: Pflicht für Compose; langes Zufallspasswort aus URL-sicheren Zeichen, z. B. `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Compose startet ohne diesen Wert nicht.
-* **`REDIS_URL`**: `redis://:<REDIS_PASSWORD>@redis:6379/1` (für Multi-Worker-Konsistenz und Sitzplatzreservierungen; Compose setzt den Wert für seine Dienste selbst aus `REDIS_PASSWORD`)
+* **`REDIS_URL`**: `redis://:<REDIS_PASSWORD>@redis:6379/1` (gemeinsamer Cache aller Web-Worker; Compose setzt den Wert für seine Dienste selbst aus `REDIS_PASSWORD`)
 
 #### 3. Web-Worker (Gunicorn)
 * **`WEB_CONCURRENCY`**: Anzahl der Web-Worker im Docker-Service `web`, standardmäßig `3`. Trage zum Beispiel `WEB_CONCURRENCY=2` in `.env` ein, wenn du die Zahl ändern möchtest. Das ist **keine** Einstellung für PostgreSQL-Parallel-Worker oder den separaten `email_worker`.
@@ -208,7 +208,7 @@ docker compose --profile tunnel ps
 docker compose exec -T web python manage.py check_runtime --health-host 127.0.0.1 --require-redis
 docker compose logs cloudflared | grep "Registered tunnel connection"
 ```
-Alle Dienste außer `nginx` und `cloudflared` sollten `healthy` melden. Danach die Seite von außen über `https://lan.meinedomain.de` aufrufen – ein grüner interner Check bestätigt die Cloudflare-Einstellung nicht.
+Alle Dienste außer `nginx`, `cloudflared` und `backup_worker` sollten `healthy` melden (diese drei haben keinen Healthcheck). Danach die Seite von außen über `https://lan.meinedomain.de` aufrufen – ein grüner interner Check bestätigt die Cloudflare-Einstellung nicht.
 
 Nginx nimmt Tunnel-Anfragen über den internen Port 8080 entgegen. Mit diesem Tunnel-Ziel und dem integrierten Fallback-Zertifikat ist deine LAN-Party-Webseite unter `https://lan.meinedomain.de` erreichbar.
 
@@ -274,22 +274,26 @@ Gib deinen gewünschten Benutzernamen, E-Mail-Adresse und ein Passwort ein.
 
 ### 3. Checkliste für die Event-Vorbereitung:
 - [ ] **Hauptveranstaltung anlegen (`Veranstaltungen`):**
-  - Titel, Start- und Endzeitpunkt, max. Teilnehmerzahl und Ticketpreis eintragen.
-  - Das Häkchen bei **Ist aktiv** setzen (es kann immer genau eine aktive Hauptveranstaltung geben).
+  - Titel, Beschreibung, Veranstaltungsort, Start- und Endzeitpunkt sowie max. Teilnehmerzahl eintragen und im Status **Entwurf** speichern.
+  - Das Häkchen **Aktive Hauptveranstaltung** noch nicht setzen: Ein Entwurf lässt sich nicht als aktiv speichern. Das erledigt der letzte Punkt dieser Checkliste.
 - [ ] **Ticketkategorien anlegen (`Ticket-Kategorien`):**
-  - z. B. *Standard Ticket (30,00 €)*, *Clan-Ticket*, *VIP / Sponsor*.
-- [ ] **Sitzplan erstellen (`Sitzpläne`):**
-  - Klicke auf **Sitzplan-Editor öffnen**, wähle Spalten und Zeilen (z. B. 20x15) und zeichne Tische, Gänge, Bühne und Catering-Bereiche ein.
-- [ ] **Zahlungsdaten hinterlegen (`Allgemeine Einstellungen`):**
+  - z. B. *Standard Ticket (30,00 €)*, *Clan-Ticket*, *VIP / Sponsor*. Der Preis gehört zur Kategorie, nicht zur Veranstaltung. Die Kategorien lassen sich auch direkt im Formular der Veranstaltung eintragen.
+  - Ohne eigene Kategorie legt das System beim Speichern eine kostenlose Kategorie *Standard* an. Preis vor dem Anmeldestart prüfen.
+- [ ] **Sitzplan erstellen (`Sitzpläne / Hallen`):**
+  - Klicke auf **Editor öffnen**, wähle Spalten und Zeilen (z. B. 20x15) und zeichne Tische, Gänge, Bühne und Catering-Bereiche ein.
+- [ ] **Zahlungsdaten hinterlegen (`Allgemeine Konfiguration`):**
   - **Kontoinhaber** & **IBAN** (sowie optional BIC) eintragen.
   - EntailsNG erzeugt für jeden Gast auf dem Dashboard automatisch den genormten **EPC-QR-Code (GiroCode)** nach EPC069-12-Standard. Banking-Apps (Sparkasse, VR-Banken, DKB, ING, N26 etc.) übernehmen Betrag, IBAN und den 8-stelligen Buchungscode fehlerfrei per Kamerascan.
-- [ ] **Design & Branding (`Webseiten-Anpassungen`):**
-  - Eigenes Logo hochladen, Farbschema wählen (*Default Cyan*, *Warm Amber*, *Emerald Green*, *Cyberpunk Purple* oder *Slate Blue*).
-  - UI-Skalierung wählen (*Kompakt 90%*, *Standard 100%*, *Groß 110%*) sowie optional Custom-CSS hinterlegen (integrierte Syntax-Validierung schützt vor Layout-Fehlern).
-- [ ] **Rechtliches & Datenschutz (`Rechtliche Hinweise`):**
+- [ ] **Design & Branding (`Individualisierung & Branding`):**
+  - Eigenes Logo und Favicon hochladen, eines der zehn Farbschemata wählen (Standard: *Warm Amber*; außerdem *Cyberpunk Neon*, *Slate Blue*, *Emerald Gaming*, *Quake 99*, *HnX*, *Arena Pro*, *Cyberdeck*, *Mainframe*, *Daylight Projector*) oder *Benutzerdefiniert* mit eigenen Farben.
+  - UI-Skalierung wählen (*Sehr klein*, *Klein*, *Mittel (Standard)*, *Groß*, *Sehr groß*) sowie optional eigenes CSS hinterlegen (nur Superuser; unsichere Ausdrücke wie JavaScript oder `@import` werden abgelehnt, Layout-Fehler nicht).
+- [ ] **Rechtliches & Datenschutz (`Individualisierung & Branding` → Abschnitt „Rechtliche Hinweise“, nur Superuser):**
   - Impressum und Datenschutzerklärung hinterlegen (Rich-Text Editor). Der integrierte Cookie-Hinweis informiert Besucher transparent über technisch notwendige Session-Cookies.
-- [ ] **Demo-Daten einrichten (Site-Customization-Admin):**
+- [ ] **Nur für Demo-Umgebungen: Demo-Daten einrichten (`Individualisierung & Branding`):**
   - Bei ausdrücklich aktivem DEMO_MODE können Superuser eine frische Umgebung mit synthetischen Beispieldaten einrichten. Vorhandene Fachdaten werden nicht gelöscht; vollständige Wiederholungen ändern die Demo nicht. Einen destruktiven Reset bietet diese Aktion nicht.
+- [ ] **E-Mail-Versand einrichten:** [Schritt 6](#-schritt-6-e-mail-versand-smtp--warteschlange-einrichten--testen). Ohne betriebsbereiten Versand lässt sich die Anmeldung nicht öffnen.
+- [ ] **Zum Schluss die Anmeldung öffnen (`Veranstaltungen`):**
+  - Die Veranstaltung in der Liste markieren und die Aktion **Bereitschaft prüfen und Anmeldung öffnen** ausführen. Sie prüft Zeitraum, Ort, Kapazität, Tickets, E-Mail-Versand und Zahlungsdaten, öffnet die Anmeldung und macht die Veranstaltung zur aktiven Hauptveranstaltung (es kann immer nur eine geben).
 
 ---
 
@@ -343,7 +347,7 @@ Für den Einlass am Empfang deiner LAN-Party bietet EntailsNG ein spezialisierte
 ### 1. Aufruf & Berechtigung:
 * **URL:** `https://deine-domain.de/checkin/scanner/` (oder lokal `http://127.0.0.1:8000/checkin/scanner/`)
 * **Zugriff:** Für alle Benutzerkonten mit Mitarbeiter-Status (`is_staff=True` bzw. Helfer/Orga-Rolle).
-* **Teilnehmer:** Gäste finden ihren persönlichen Einlass-QR-Code und Ticket-Code direkt auf ihrem Dashboard (`/dashboard/`).
+* **Teilnehmer:** Gäste finden ihren persönlichen Einlass-QR-Code und Ticket-Code direkt auf ihrem Dashboard (der Startseite `/`).
 
 ### 2. Die 3 flexiblen Einlass-Methoden:
 1. **📷 Integrierter Kamera-Scan:**
@@ -353,13 +357,25 @@ Für den Einlass am Empfang deiner LAN-Party bietet EntailsNG ein spezialisierte
    - Unterstützt handelsübliche 2D-Barcode-Scanner (Tastatur-Emulation). Der Code wird automatisch in das manuelle Eingabefeld fokussiert und mit `[Enter]` sofort eingecheckt.
 3. **🔍 Live-Teilnehmerliste & Schnellsuche:**
    - Echtzeit-Suche nach Benutzername, echtem Namen, Tischnummer (z. B. `A-12`) oder Ticket-Code.
-   - Filter nach Status (*Noch nicht da*, *Bereits eingecheckt*, *Unbezahlt*).
+   - Filter nach Status (*Noch nicht da*, *Eingecheckt*, *Unbezahlt*).
    - Drücken der `[Enter]`-Taste checkt automatisch den obersten Treffer der Liste ein.
 
 ### 3. Sicherheitsprüfungen beim Einlass:
-* **Altersverifikation:** Zeigt Helfern das Geburtsdatum und eventuelle Ausweis-Pflichten für FSK16/FSK18-Bereiche an (`can_check_in()`).
-* **Bezahlstatus:** Warnt optisch rot, wenn ein Ticket noch nicht bezahlt ist (vor Ort Nachzahlung möglich).
-* **Double-Checkin Schutz:** Verhindert das versehentliche mehrfache Einchecken desselben Tickets.
+* **Bezahlstatus:** Unbezahlte Tickets werden abgelehnt und rot gekennzeichnet. Zahlt der Gast vor Ort, markiert die Orga die Anmeldung im Admin unter **Anmeldungen** als bezahlt; danach klappt der Check-in. Der Scanner selbst nimmt keine Zahlungen an.
+* **Schutz vor doppeltem Check-in:** Verhindert das versehentliche mehrfache Einchecken desselben Tickets.
+* **Sperren und falsche Veranstaltung:** Gesperrte oder gelöschte Konten sowie Tickets anderer, beendeter oder abgesagter Veranstaltungen werden abgelehnt.
+* **Gastfoto (optional):** Der [erweiterte Check-in](docs/extended-checkin.md) zeigt beim Scan das hinterlegte Foto des Gastes.
+* **Keine Altersprüfung:** Der Scanner zeigt weder Geburtsdatum noch Altersfreigaben. Ausweise bei Bedarf selbst kontrollieren.
+
+### 4. Vor dem Veranstaltungstag:
+* **Limits anheben:** Vor Ort teilen sich meist alle Gäste eine IP-Adresse. Mit den Vorgaben sind dann nur 5 Registrierungen in 10 Minuten möglich, und 25 falsche Passwörter in 5 Minuten sperren den Login für alle, auch für die Orga. Für die Veranstaltung in der `.env` zum Beispiel setzen:
+  ```env
+  REGISTRATION_RATE_LIMIT_PER_IP=100
+  LOGIN_RATE_LIMIT_PER_IP=500
+  ```
+  Danach die Container mit `docker compose --profile tunnel up -d` (bzw. deinen Profilen) neu erstellen; ein bloßes `restart` übernimmt die Werte nicht.
+* **Abendkasse:** Gäste melden sich nur bis zum Eventstart selbst an. Danach legt die Orga Anmeldungen im Admin unter **Anmeldungen → Hinzufügen** an und weist bei Bedarf dort den Sitzplatz zu. Der Gast braucht dafür ein Benutzerkonto. Bei voller, beendeter oder abgesagter Veranstaltung ist keine Anmeldung möglich.
+* **Backup:** Kurz vor der Veranstaltung eine Sicherung erstellen und herunterladen ([Schritt 8](#-schritt-8-datensicherung-backup--wiederherstellung)).
 
 ---
 
@@ -399,6 +415,9 @@ Prozessabbruch.
 ## 🔄 Schritt 9: Updates einspielen
 
 Wenn es neue Versionen oder Verbesserungen von EntailsNG gibt:
+
+> [!IMPORTANT]
+> **Vor** dem Update ein Backup erstellen und den bisherigen Git-Commit notieren, **direkt nach** dem Update ein neues. Eine Sicherung lässt sich nur mit dem Softwarestand wiederherstellen, mit dem sie erstellt wurde.
 
 ```bash
 cd /opt/entailsng
