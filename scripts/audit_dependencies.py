@@ -2,15 +2,32 @@
 """Audit an exported complete package inventory using a separate pip-audit environment.
 
 Exit nonzero on findings, collection failures, skipped packages, or incomplete output.
-No vulnerability exceptions are configured. Raw findings and tool metadata are retained.
+Accepted findings are limited to ACCEPTED_FINDINGS: one advisory, one exact version, a reason
+and an expiry date. Raw findings and tool metadata are retained.
 """
 import argparse
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
+
+# Nur für Befunde ohne verfügbare Korrektur, die EntailsNG nachweislich nicht betreffen. Nach
+# Ablauf oder bei jeder anderen Paketversion schlägt das Audit wieder fehl.
+ACCEPTED_FINDINGS = (
+    {
+        'id': 'CVE-2026-137940', 'package': 'pillow', 'version': '13.0.0', 'expires': date(2027, 1, 31),
+        'reason': 'Absturz nur über ImageMath, das EntailsNG nicht verwendet; Korrektur ist für '
+                  'Pillow 13.1.0 angekündigt, am 31.12.2026 aber noch nicht auf PyPI.',
+    },
+)
+
+
+def accepted_entry(group, today):
+    return next((entry for entry in ACCEPTED_FINDINGS
+                 if entry['id'] in group['ids'] and entry['package'] == group['package'].lower()
+                 and entry['version'] == group['version'] and today <= entry['expires']), None)
 
 
 def main():
@@ -62,12 +79,19 @@ def main():
                 ids.update(group['ids'])
                 groups.remove(group)
             groups.append({'package': dep['name'], 'version': dep['version'], 'ids': sorted(ids)})
+    today = datetime.now(timezone.utc).date()
+    accepted = [{**group, 'reason': entry['reason'], 'expires': entry['expires'].isoformat()}
+                for group in groups if (entry := accepted_entry(group, today))]
+    findings = [group for group in groups if not accepted_entry(group, today)]
+    # pip-audit meldet bei Befunden Exitcode 1; das ist nur mit ausschließlich akzeptierten Befunden zulässig.
+    exit_ok = exit_code == 0 or (exit_code == 1 and bool(accepted))
     summary = {
         'checked_at_utc': datetime.now(timezone.utc).isoformat(), 'tool': version,
         'source': 'PyPI vulnerability API / Python Packaging Advisory Database',
         'inventory_sha256': hashlib.sha256(options.inventory.read_bytes()).hexdigest(),
         'exit_code': exit_code, 'error': error, 'complete': complete, 'packages': len(dependencies),
-        'findings': groups, 'passed': exit_code == 0 and complete and not groups and not error,
+        'findings': findings, 'accepted': accepted,
+        'passed': exit_ok and complete and not findings and not error,
     }
     (options.output_dir / 'audit-summary.json').write_text(json.dumps(summary, indent=2) + '\n')
     print(json.dumps(summary))
