@@ -15,7 +15,7 @@ from events.admin import EventAdminForm
 from events.models import Event, EventRegistration, TicketType
 from events.services import CheckInService, EventLifecycleService
 from emails.models import GeneralEmailSettings
-from configuration.models import GeneralConfiguration
+from configuration.models import GeneralConfiguration, SiteCustomization
 from tournaments.exceptions import TournamentNotOpenError
 from tournaments.models import Game, Team, Tournament, TournamentRegistration
 from tournaments.services import TournamentRegistrationService
@@ -108,6 +108,21 @@ class RegistrationReadinessTests(TestCase):
             {'Aktive Veranstaltung', 'E-Mail-Versand'},
         )
         self.assertTrue(other.is_active)
+
+    def test_placeholder_impressum_is_a_warning(self):
+        def level():
+            report = EventLifecycleService.registration_readiness(self.event)
+            self.assertTrue(report.can_open)
+            return next(c.level for c in report.checks if c.label == 'Impressum')
+
+        self.assertEqual(level(), 'warning')
+        custom = SiteCustomization.load()
+        custom.save()  # Unverändert gespeicherter Platzhalter
+        self.assertEqual(level(), 'warning')
+        for content, expected in (('<p> </p>', 'warning'), ('<h3>Impressum</h3><p>LAN Verein, Wien</p>', 'ok')):
+            custom.impressum_content = content
+            custom.save()
+            self.assertEqual(level(), expected)
 
     def test_admin_form_cannot_skip_readiness(self):
         form = EventAdminForm(instance=self.event)

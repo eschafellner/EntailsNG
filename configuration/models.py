@@ -10,6 +10,7 @@ from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
+from django.utils.html import strip_tags
 
 from .validators import (
     parse_contact_recipients, validate_contact_recipients,
@@ -677,6 +678,15 @@ class SiteCustomization(models.Model):
             return ''
         extension = self.favicon.name.rsplit('.', 1)[-1].lower()
         return FAVICON_MIME_TYPES.get(extension, '')
+
+    @property
+    def has_own_impressum(self):
+        """False, solange das Impressum leer ist oder nur den mitgelieferten Platzhalter enthält."""
+        def text(html):
+            return ' '.join(strip_tags(html or '').split())
+
+        own = text(self.impressum_content)
+        return bool(own) and own != text(self._meta.get_field('impressum_content').default)
 
     def get_css_variables(self):
         """Liefert ein Dictionary mit CSS-Variablen basierend auf Preset, Farben & UI-Skalierung."""

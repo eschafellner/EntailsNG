@@ -37,7 +37,7 @@ class EventLifecycleService:
     @staticmethod
     def registration_readiness(event):
         """Prüft die Voraussetzungen für das Öffnen einer Entwurfsveranstaltung."""
-        from configuration.models import GeneralConfiguration
+        from configuration.models import GeneralConfiguration, SiteCustomization
         from emails.models import GeneralEmailSettings
         from seating.models import SeatingCell, SeatingPlan
 
@@ -97,6 +97,11 @@ class EventLifecycleService:
             add('Beschreibung', 'Eine Beschreibung für Gäste fehlt.', 'warning')
         else:
             add('Beschreibung', 'Eine Beschreibung ist vorhanden.')
+
+        if SiteCustomization.load().has_own_impressum:
+            add('Impressum', 'Ein eigenes Impressum ist hinterlegt.')
+        else:
+            add('Impressum', 'Das Impressum ist leer oder noch der Platzhalter. Bitte unter „Individualisierung & Branding“ eigene Angaben eintragen und dort auch die Datenschutzerklärung prüfen.', 'warning')
 
         plan = SeatingPlan.objects.filter(event=event).first()
         if plan is None:
