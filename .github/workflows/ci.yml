@@ -90,6 +90,7 @@ jobs:
       - name: Run Django Security & Deployment Check
         env:
           SECURE_SSL_REDIRECT: 'True'
+          PUBLIC_BASE_URL: 'https://localhost'
         run: python manage.py check --deploy --fail-level WARNING
       - name: Run Full Test Suite Including Row Locks and Native Backups
         run: python manage.py test --noinput

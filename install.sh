@@ -52,7 +52,7 @@ if [ ! -f ".env" ] && [ -f ".env.example" ]; then
     sed -i "s|SECRET_KEY=hier-einen-langen-zufaelligen-secret-key-eintragen|SECRET_KEY=${RANDOM_SECRET}|" .env
     sed -i "s|FIELD_ENCRYPTION_KEY=hier-einen-langen-zufaelligen-schluessel-eintragen|FIELD_ENCRYPTION_KEY=${RANDOM_ENCRYPT}|" .env
     sed -i "s|DB_PASSWORD=hier-ein-sicheres-datenbank-passwort-eintragen|DB_PASSWORD=${RANDOM_DB_PASSWORD}|" .env
-    sed -i "s|PUBLIC_BASE_URL=https://lan.example.com|PUBLIC_BASE_URL=http://127.0.0.1:8000|" .env
+    sed -i "s|PUBLIC_BASE_URL=https://lan.meinedomain.de|PUBLIC_BASE_URL=http://127.0.0.1:8000|" .env
     sed -i "s|EMAIL_BACKEND=emails.backends.ConfiguredSMTPBackend|EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend|" .env
     sed -i "s|DEBUG=False|DEBUG=True|" .env
     sed -i "s|ALLOWED_HOSTS=lan.meinedomain.de,127.0.0.1|ALLOWED_HOSTS=localhost,127.0.0.1,0.0.0.0|" .env

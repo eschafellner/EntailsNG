@@ -24,4 +24,5 @@ class ConfigurationConfig(AppConfig):
     verbose_name = 'Konfiguration'
 
     def ready(self):
+        from . import checks  # noqa: F401
         post_migrate.connect(seed_default_system_translations, sender=self)

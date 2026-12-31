@@ -8,6 +8,7 @@ from django.core.management import call_command
 from django.test import RequestFactory, SimpleTestCase, override_settings
 
 from config.settings import BASE_DIR
+from .checks import public_base_url_check
 from .proxy import TrustedProxyHeadersMiddleware, is_trusted_proxy
 
 
@@ -33,6 +34,20 @@ class TrustedProxyHeadersTests(SimpleTestCase):
         self.assertEqual(self.run_middleware('172.18.0.5'), {'scheme': 'https', 'real_ip': '203.0.113.7'})
         self.assertTrue(is_trusted_proxy('::ffff:127.0.0.1'))
         self.assertFalse(is_trusted_proxy('kein-ip'))
+
+
+class PublicBaseUrlCheckTests(SimpleTestCase):
+    def test_only_https_url_with_allowed_host_passes(self):
+        cases = {'https://lan.verein.at': 0, 'https://lan.verein.at:8443': 0, 'http://lan.verein.at': 1,
+                 'http://localhost:8000': 1, 'https://lan.meinedomain.de': 1, 'https://[kaputt': 1, '': 1}
+        for url, expected in cases.items():
+            with self.subTest(url), override_settings(PUBLIC_BASE_URL=url, ALLOWED_HOSTS=['lan.verein.at', '127.0.0.1']):
+                self.assertEqual(len(public_base_url_check(None)), expected)
+
+    def test_example_env_uses_one_domain_and_installer_replaces_it(self):
+        example = (Path(BASE_DIR) / '.env.example').read_text(encoding='utf-8')
+        self.assertIn('\nPUBLIC_BASE_URL=https://lan.meinedomain.de\n', example)
+        self.assertIn('PUBLIC_BASE_URL=https://lan.meinedomain.de|', (Path(BASE_DIR) / 'install.sh').read_text(encoding='utf-8'))
 
 
 class InsecureSecretSettingsTests(SimpleTestCase):
