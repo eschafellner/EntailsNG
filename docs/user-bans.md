@@ -100,7 +100,7 @@ durchgesetzt werden; IP-Adressen und Geburtsdaten werden nicht automatisch gespe
 ## Installation und Schlüssel
 
 1. Einen eigenen zufälligen Schlüssel mit mindestens 32 Zeichen erzeugen, zum
-   Beispiel mit `python -c "import secrets; print(secrets.token_urlsafe(50))"`.
+   Beispiel mit `python3 -c "import secrets; print(secrets.token_urlsafe(50))"`.
 2. Diesen als `USER_BAN_HMAC_KEY` in der Deployment-Konfiguration dauerhaft setzen.
    Getrennt von `SECRET_KEY` verwalten und sicher mit den Betriebsgeheimnissen
    sichern. Nicht in Git einchecken, nicht über den Admin bearbeiten und während

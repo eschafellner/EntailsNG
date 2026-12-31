@@ -31,7 +31,7 @@ die letzte alte zusammen mit dem bisherigen Git-Commit aufbewahren.
 In `.env` einen eigenen Schlüssel setzen:
 
 ```bash
-python -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
+python3 -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
 ```
 
 Die Ausgabe als `BACKUP_ENCRYPTION_KEY` eintragen. Den Schlüssel zusätzlich

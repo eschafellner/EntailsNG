@@ -77,7 +77,7 @@ _SECRET_PROBLEMS = _insecure_secret_settings()
 if _SECRET_PROBLEMS and not DEBUG and not IS_TESTING:
     raise ImproperlyConfigured(
         'Unsichere Konfiguration: ' + '; '.join(_SECRET_PROBLEMS)
-        + '. Werte mit python -c "import secrets; print(secrets.token_urlsafe(50))" neu erzeugen.')
+        + '. Werte mit python3 -c "import secrets; print(secrets.token_urlsafe(50))" neu erzeugen.')
 elif _SECRET_PROBLEMS and not IS_TESTING:
     import warnings
     warnings.warn('Unsichere Konfiguration (nur mit DEBUG=True geduldet): ' + '; '.join(_SECRET_PROBLEMS), RuntimeWarning)

@@ -26,3 +26,7 @@ smoke-results
 !.env.example
 .ruff_cache
 REPORT.md
+SECURITY_AUDIT_UMSETZUNG.md
+
+# Altdaten-Exporte mit Personendaten und Passwort-Hashes nie ins Image
+_db_dump

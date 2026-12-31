@@ -147,7 +147,7 @@ nano .env
 * **`DB_PASSWORD`**: Ein starkes, frei erfundenes Passwort (z. B. `MeinGeheimesDBPasswort2026!`).
 * **`DB_HOST`**: `db` (im Docker-Netzwerk) bzw. `127.0.0.1` (bei direktem Host-Betrieb)
 * **`DB_PORT`**: `5432`
-* **`REDIS_PASSWORD`**: Pflicht für Compose; langes Zufallspasswort aus URL-sicheren Zeichen, z. B. `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Compose startet ohne diesen Wert nicht.
+* **`REDIS_PASSWORD`**: Pflicht für Compose; langes Zufallspasswort aus URL-sicheren Zeichen, z. B. `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`. Compose startet ohne diesen Wert nicht.
 * **`REDIS_URL`**: `redis://:<REDIS_PASSWORD>@redis:6379/1` (gemeinsamer Cache aller Web-Worker; Compose setzt den Wert für seine Dienste selbst aus `REDIS_PASSWORD`)
 
 #### 3. Web-Worker (Gunicorn)
@@ -384,7 +384,7 @@ Für den Einlass am Empfang deiner LAN-Party bietet EntailsNG ein spezialisierte
 1. Einen eigenen `BACKUP_ENCRYPTION_KEY` generieren, in `.env` eintragen und
    zusätzlich außerhalb des Servers aufbewahren:
    ```bash
-   python -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
+   python3 -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
    ```
 2. Den optionalen Backup-Worker starten:
    ```bash
